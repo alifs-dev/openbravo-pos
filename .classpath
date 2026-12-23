@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <classpath>
-	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-21"/>
+	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-17"/>
 	<classpathentry kind="src" path="src-pos"/>
-	<classpathentry kind="src" path="src-erp"/>
 	<classpathentry kind="src" path="src-data"/>
 	<classpathentry kind="src" path="src-beans"/>
 	<classpathentry kind="src" path="reports"/>
@@ -33,9 +32,7 @@
 	<classpathentry kind="lib" path="lib/swingx-0.9.5.jar"/>
 	<classpathentry kind="lib" path="lib/substance.jar"/>
 	<classpathentry kind="lib" path="lib/substance-swingx.jar"/>
-
 	<classpathentry kind="lib" path="lib/json-simple-1.1.1.jar"/>
 	<classpathentry kind="lib" path="lib/sqlite-jdbc-3.51.1.0.jar"/>
-
 	<classpathentry kind="output" path="build/classes"/>
 </classpath>

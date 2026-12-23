@@ -38,12 +38,12 @@
     <property name="src.pos" value="${basedir}/src-pos"/>
     <property name="src.data" value="${basedir}/src-data"/>
     <property name="src.beans" value="${basedir}/src-beans"/>
-    <property name="src.erp" value="${basedir}/src-erp"/>
+    <!-- <property name="src.erp" value="${basedir}/src-erp"/> -->
     <property name="reports" value="${basedir}/reports"/>
     <property name="locales" value="${basedir}/locales"/>
-    <property name="src.pda" value="${basedir}/src-pda"/>
-    <property name="src.web" value="${basedir}/web"/>
-    <property name="jetty.lib" value="${basedir}/jetty/lib"/>
+    <!-- <property name="src.pda" value="${basedir}/src-pda"/> -->
+    <!-- <property name="src.web" value="${basedir}/web"/> -->
+    <!-- <property name="jetty.lib" value="${basedir}/jetty/lib"/> -->
     <property name="lib" value="${basedir}/lib"/>
 
     <!-- the jar directory -->
@@ -55,7 +55,7 @@
     <property name="dest.dist" value="${basedir}/build/dist"/>
     <!-- where the installers go -->
     <property name="dest.installer.pos" value="${basedir}/build/installerpos"/>
-    <property name="dest.installer.pda" value="${basedir}/build/installerpda"/>
+    <!-- <property name="dest.installer.pda" value="${basedir}/build/installerpda"/> -->
 
     <!-- ================================================================= -->
     <!-- I N I T                                                           -->
@@ -80,9 +80,9 @@
         <delete dir="${dest.installer.pos}" />
     </target>
 
-    <target name="init.installer.pda">
+    <!-- <target name="init.installer.pda">
 	    <mkdir dir="${dest.installer.pda}" />
-    </target>
+    </target> -->
 
     <!-- ================================================================= -->
     <!-- C O M P I L E                                                     -->
@@ -160,7 +160,7 @@
             </fileset>
         </copy>                
     </target>
-    <target name="compileerp" depends="init.classes,compilebeans,compiledata,compilepos">
+    <!-- <target name="compileerp" depends="init.classes,compilebeans,compiledata,compilepos">
         <mkdir dir="${dest.classes}/erp" />
         <javac srcdir="${src.erp}"
                destdir="${dest.classes}/erp"
@@ -188,13 +188,14 @@
                 <exclude name="**/filesystem.attributes"/>
             </fileset>
         </copy>                
-    </target>
+    </target> -->
 
     <!-- ================================================================= -->
     <!-- J A R                           				   -->
     <!-- ================================================================= -->
 
-    <target name="jar" depends="init.jar,compilebeans,compiledata,compilepos,compileerp" description="Generate the .jar file.">
+    <!-- <target name="jar" depends="init.jar,compilebeans,compiledata,compilepos,compileerp" description="Generate the .jar file."> -->
+    <target name="jar" depends="init.jar,compilebeans,compiledata,compilepos" description="Generate the .jar file.">
 
         <mkdir dir="${basedir}/build/zip" />
 
@@ -202,7 +203,7 @@
             <fileset dir="${dest.classes}/beans"/>
             <fileset dir="${dest.classes}/data"/>
             <fileset dir="${dest.classes}/pos"/>
-            <fileset dir="${dest.classes}/erp"/>
+            <!-- <fileset dir="${dest.classes}/erp"/> -->
         </copy>  
         <mkdir dir="${dest.jar}" />
         <jar jarfile="${dest.jar}/openbravopos.jar"
@@ -275,7 +276,7 @@
     <!-- C O M P I L E - P D A   M O D U L E                               -->
     <!-- ================================================================= -->
 
-    <target name="compile.pda" depends="init.classes">
+    <!-- <target name="compile.pda" depends="init.classes">
         <mkdir dir="${dest.classes}/pda" />
 
         <javac srcdir="${src.pda}"
@@ -298,14 +299,14 @@
         <copy todir="${dest.classes}/pda">
             <fileset dir="${src.pda}" includes="**/*.properties"/>
         </copy>
-    </target>
+    </target> -->
 
 
     <!-- ================================================================= -->
     <!-- W A R                                                            -->
     <!-- ================================================================= -->
 
-    <target name="war" depends="init.war,compile.pda" description="Generate the .war file.">
+    <!-- <target name="war" depends="init.war,compile.pda" description="Generate the .war file.">
 
         <mkdir dir="${basedir}/build/zip" />
         <mkdir dir="${basedir}/build/zip/WEB-INF/classes" />
@@ -328,14 +329,16 @@
              basedir="${basedir}/build/zip">
         </war>
         <delete dir="${basedir}/build/zip"/>
-    </target>
+    </target> -->
 
 
     <!-- ================================================================= -->
     <!-- D I S T R I B U T I O N  F I L E S                                -->
     <!-- ================================================================= -->
     
-    <target name="dist" depends="dist.bin,dist.src,dist.pda" description="Generate the release files">
+    <!-- <target name="dist" depends="dist.bin,dist.src,dist.pda" description="Generate the release files">
+    </target> -->
+    <target name="dist" depends="dist.bin,dist.src" description="Generate the release files">
     </target>
   
     <target name="dist.bin" depends="init.dist,jar" description="Generate the bin zip file.">
@@ -366,7 +369,7 @@
         <delete dir="${basedir}/build/zip" />
     </target>
 
-    <target name="dist.pda" depends="init.dist,war" description="Generate de pda zip file">
+    <!-- <target name="dist.pda" depends="init.dist,war" description="Generate de pda zip file">
         <mkdir dir="${basedir}/build/zip" />
 
         <copy todir="${basedir}/build/zip"  >
@@ -382,7 +385,7 @@
         <mkdir dir="${dest.dist}" />
         <zip zipfile="${dest.dist}/${name}_${version}_pda.zip" basedir="${basedir}/build/zip" />
         <delete dir="${basedir}/build/zip" />
-    </target>
+    </target> -->
 
     <target name="dist.src" depends="init.dist" description="Generate the src zip file.">
         <mkdir dir="${basedir}/build/zip" />
@@ -410,13 +413,13 @@
                 <exclude name="**/filesystem.attributes"/>
             </fileset>
         </copy>        
-        <copy todir="${basedir}/build/zip/src-erp">
+        <!-- <copy todir="${basedir}/build/zip/src-erp">
             <fileset dir="${src.erp}">
                 <exclude name="**/.nbattrs"/>
                 <exclude name="**/Thumbs.db"/>
                 <exclude name="**/filesystem.attributes"/>
             </fileset>
-        </copy> 
+        </copy>  -->
         <copy todir="${basedir}/build/zip/locales">
             <fileset dir="${basedir}/locales"/>
         </copy>
@@ -441,15 +444,15 @@
 
         <!-- pda -->
 
-        <copy todir="${basedir}/build/zip/src-pda">
+        <!-- <copy todir="${basedir}/build/zip/src-pda">
             <fileset dir="${src.pda}"/>
-        </copy>
-        <copy todir="${basedir}/build/zip/jetty">
+        </copy> -->
+        <!-- <copy todir="${basedir}/build/zip/jetty">
             <fileset dir="${basedir}/jetty"/>
-        </copy>
-        <copy todir="${basedir}/build/zip/web">
+        </copy> -->
+        <!-- <copy todir="${basedir}/build/zip/web">
             <fileset dir="${basedir}/web"/>
-        </copy>
+        </copy> -->
 
         <!-- licensing -->
 
