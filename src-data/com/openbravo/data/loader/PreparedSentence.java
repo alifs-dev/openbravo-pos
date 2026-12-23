@@ -141,6 +141,8 @@ public class PreparedSentence extends JDBCSentence {
                 m_SerWrite.writeValues(new PreparedSentencePars(m_Stmt), params);
             }
 
+            logger.info("Executing prepared SQL: " + params);
+
             if (m_Stmt.execute()) {
                 return new JDBCDataResultSet(m_Stmt.getResultSet(), m_SerRead);
             } else { 

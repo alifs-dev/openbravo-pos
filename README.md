@@ -82,7 +82,7 @@ or in ticket file (ex. Printer.Ticket)
 - jcboCurrency.addItem(currencySymbol + " #,##0.00");
 
 ### deprecated changes
-- snew Double(ticket.getLine(i).getMultiply()),
+- new Double(ticket.getLine(i).getMultiply()),
 - Double.valueOf(ticket.getLine(i).getMultiply()),
 
 #### moved files in config folder:
