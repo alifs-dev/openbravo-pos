@@ -4,3 +4,4 @@ backup
 .vscode/*
 !.vscode/launch.json
 config/openbravopos.properties
+config/*-database

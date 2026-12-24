@@ -43,8 +43,17 @@ import com.openbravo.pos.payment.PaymentInfo;
 import com.openbravo.pos.payment.PaymentInfoTicket;
 import com.openbravo.pos.ticket.FindTicketsInfo;
 import com.openbravo.pos.ticket.TicketTaxInfo;
+import com.openbravo.pos.util.FiscalSigner;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.InetAddress;
+
+import com.openbravo.pos.util.FiscalSigner;
+import java.math.BigDecimal;
+import java.net.InetAddress;
+import java.sql.*;
 
 /**
  *
@@ -64,10 +73,13 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
     /** Creates a new instance of SentenceContainerGeneric */
     public DataLogicSales() {
-        stockdiaryDatas = new Datas[] {Datas.STRING, Datas.TIMESTAMP, Datas.INT, Datas.STRING, Datas.STRING, Datas.STRING, Datas.DOUBLE, Datas.DOUBLE};
-        paymenttabledatas = new Datas[] {Datas.STRING, Datas.STRING, Datas.TIMESTAMP, Datas.STRING, Datas.STRING, Datas.DOUBLE};
-        stockdatas = new Datas[] {Datas.STRING, Datas.STRING, Datas.STRING, Datas.DOUBLE, Datas.DOUBLE, Datas.DOUBLE};
-        auxiliarDatas = new Datas[] {Datas.STRING, Datas.STRING, Datas.STRING, Datas.STRING, Datas.STRING, Datas.STRING};
+        stockdiaryDatas = new Datas[] { Datas.STRING, Datas.TIMESTAMP, Datas.INT, Datas.STRING, Datas.STRING,
+                Datas.STRING, Datas.DOUBLE, Datas.DOUBLE };
+        paymenttabledatas = new Datas[] { Datas.STRING, Datas.STRING, Datas.TIMESTAMP, Datas.STRING, Datas.STRING,
+                Datas.DOUBLE };
+        stockdatas = new Datas[] { Datas.STRING, Datas.STRING, Datas.STRING, Datas.DOUBLE, Datas.DOUBLE, Datas.DOUBLE };
+        auxiliarDatas = new Datas[] { Datas.STRING, Datas.STRING, Datas.STRING, Datas.STRING, Datas.STRING,
+                Datas.STRING };
 
         productsRow = new Row(
                 new Field("ID", Datas.STRING, Formats.STRING),
@@ -76,11 +88,15 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                 new Field(AppLocal.getIntString("label.prodname"), Datas.STRING, Formats.STRING, true, true, true),
                 new Field("ISCOM", Datas.BOOLEAN, Formats.BOOLEAN),
                 new Field("ISSCALE", Datas.BOOLEAN, Formats.BOOLEAN),
-                new Field(AppLocal.getIntString("label.prodpricebuy"), Datas.DOUBLE, Formats.CURRENCY, false, true, true),
-                new Field(AppLocal.getIntString("label.prodpricesell"), Datas.DOUBLE, Formats.CURRENCY, false, true, true),
-                new Field(AppLocal.getIntString("label.prodcategory"), Datas.STRING, Formats.STRING, false, false, true),
+                new Field(AppLocal.getIntString("label.prodpricebuy"), Datas.DOUBLE, Formats.CURRENCY, false, true,
+                        true),
+                new Field(AppLocal.getIntString("label.prodpricesell"), Datas.DOUBLE, Formats.CURRENCY, false, true,
+                        true),
+                new Field(AppLocal.getIntString("label.prodcategory"), Datas.STRING, Formats.STRING, false, false,
+                        true),
                 new Field(AppLocal.getIntString("label.taxcategory"), Datas.STRING, Formats.STRING, false, false, true),
-                new Field(AppLocal.getIntString("label.attributeset"), Datas.STRING, Formats.STRING, false, false, true),
+                new Field(AppLocal.getIntString("label.attributeset"), Datas.STRING, Formats.STRING, false, false,
+                        true),
                 new Field("IMAGE", Datas.IMAGE, Formats.NULL),
                 new Field("STOCKCOST", Datas.DOUBLE, Formats.CURRENCY),
                 new Field("STOCKVOLUME", Datas.DOUBLE, Formats.DOUBLE),
@@ -89,7 +105,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                 new Field("PROPERTIES", Datas.BYTES, Formats.NULL));
     }
 
-    public void init(Session s){
+    public void init(Session s) {
         this.s = s;
     }
 
@@ -99,190 +115,198 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
     // Utilidades de productos
     public final ProductInfoExt getProductInfo(String id) throws BasicException {
-        return (ProductInfoExt) new PreparedSentence(s
-            , "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES " +
-              "FROM PRODUCTS WHERE ID = ?"
-            , SerializerWriteString.INSTANCE
-            , ProductInfoExt.getSerializerRead()).find(id);
+        return (ProductInfoExt) new PreparedSentence(s,
+                "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS WHERE ID = ?",
+                SerializerWriteString.INSTANCE, ProductInfoExt.getSerializerRead()).find(id);
     }
+
     public final ProductInfoExt getProductInfoByCode(String sCode) throws BasicException {
-        return (ProductInfoExt) new PreparedSentence(s
-            , "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES " +
-              "FROM PRODUCTS WHERE CODE = ?"
-            , SerializerWriteString.INSTANCE
-            , ProductInfoExt.getSerializerRead()).find(sCode);
+        return (ProductInfoExt) new PreparedSentence(s,
+                "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS WHERE CODE = ?",
+                SerializerWriteString.INSTANCE, ProductInfoExt.getSerializerRead()).find(sCode);
     }
+
     public final ProductInfoExt getProductInfoByReference(String sReference) throws BasicException {
-        return (ProductInfoExt) new PreparedSentence(s
-            , "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES " +
-              "FROM PRODUCTS WHERE REFERENCE = ?"
-            , SerializerWriteString.INSTANCE
-            , ProductInfoExt.getSerializerRead()).find(sReference);
+        return (ProductInfoExt) new PreparedSentence(s,
+                "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS WHERE REFERENCE = ?",
+                SerializerWriteString.INSTANCE, ProductInfoExt.getSerializerRead()).find(sReference);
     }
 
     // Catalogo de productos
     public final List<CategoryInfo> getRootCategories() throws BasicException {
-        return new PreparedSentence(s
-            , "SELECT ID, NAME, IMAGE FROM CATEGORIES WHERE PARENTID IS NULL ORDER BY NAME"
-            , null
-            , CategoryInfo.getSerializerRead()).list();
+        return new PreparedSentence(s, "SELECT ID, NAME, IMAGE FROM CATEGORIES WHERE PARENTID IS NULL ORDER BY NAME",
+                null, CategoryInfo.getSerializerRead()).list();
     }
-    public final List<CategoryInfo> getSubcategories(String category) throws BasicException  {
-        return new PreparedSentence(s
-            , "SELECT ID, NAME, IMAGE FROM CATEGORIES WHERE PARENTID = ? ORDER BY NAME"
-            , SerializerWriteString.INSTANCE
-            , CategoryInfo.getSerializerRead()).list(category);
+
+    public final List<CategoryInfo> getSubcategories(String category) throws BasicException {
+        return new PreparedSentence(s, "SELECT ID, NAME, IMAGE FROM CATEGORIES WHERE PARENTID = ? ORDER BY NAME",
+                SerializerWriteString.INSTANCE, CategoryInfo.getSerializerRead()).list(category);
     }
-    public List<ProductInfoExt> getProductCatalog(String category) throws BasicException  {
-        return new PreparedSentence(s
-            , "SELECT P.ID, P.REFERENCE, P.CODE, P.NAME, P.ISCOM, P.ISSCALE, P.PRICEBUY, P.PRICESELL, P.TAXCAT, P.CATEGORY, P.ATTRIBUTESET_ID, P.IMAGE, P.ATTRIBUTES " +
-              "FROM PRODUCTS P, PRODUCTS_CAT O WHERE P.ID = O.PRODUCT AND P.CATEGORY = ? " +
-              "ORDER BY O.CATORDER, P.NAME"
-            , SerializerWriteString.INSTANCE
-            , ProductInfoExt.getSerializerRead()).list(category);
+
+    public List<ProductInfoExt> getProductCatalog(String category) throws BasicException {
+        return new PreparedSentence(s,
+                "SELECT P.ID, P.REFERENCE, P.CODE, P.NAME, P.ISCOM, P.ISSCALE, P.PRICEBUY, P.PRICESELL, P.TAXCAT, P.CATEGORY, P.ATTRIBUTESET_ID, P.IMAGE, P.ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS P, PRODUCTS_CAT O WHERE P.ID = O.PRODUCT AND P.CATEGORY = ? " +
+                        "ORDER BY O.CATORDER, P.NAME",
+                SerializerWriteString.INSTANCE, ProductInfoExt.getSerializerRead()).list(category);
     }
+
     public List<ProductInfoExt> getProductComments(String id) throws BasicException {
-        return new PreparedSentence(s
-            , "SELECT P.ID, P.REFERENCE, P.CODE, P.NAME, P.ISCOM, P.ISSCALE, P.PRICEBUY, P.PRICESELL, P.TAXCAT, P.CATEGORY, P.ATTRIBUTESET_ID, P.IMAGE, P.ATTRIBUTES " +
-              "FROM PRODUCTS P, PRODUCTS_CAT O, PRODUCTS_COM M WHERE P.ID = O.PRODUCT AND P.ID = M.PRODUCT2 AND M.PRODUCT = ? " +
-              "AND P.ISCOM = " + s.DB.TRUE() + " " +
-              "ORDER BY O.CATORDER, P.NAME"
-            , SerializerWriteString.INSTANCE
-            , ProductInfoExt.getSerializerRead()).list(id);
+        return new PreparedSentence(s,
+                "SELECT P.ID, P.REFERENCE, P.CODE, P.NAME, P.ISCOM, P.ISSCALE, P.PRICEBUY, P.PRICESELL, P.TAXCAT, P.CATEGORY, P.ATTRIBUTESET_ID, P.IMAGE, P.ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS P, PRODUCTS_CAT O, PRODUCTS_COM M WHERE P.ID = O.PRODUCT AND P.ID = M.PRODUCT2 AND M.PRODUCT = ? "
+                        +
+                        "AND P.ISCOM = " + s.DB.TRUE() + " " +
+                        "ORDER BY O.CATORDER, P.NAME",
+                SerializerWriteString.INSTANCE, ProductInfoExt.getSerializerRead()).list(id);
     }
-  
+
     // Products list
     public final SentenceList getProductList() {
-        return new StaticSentence(s
-            , new QBFBuilder(
-              "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES " +
-              "FROM PRODUCTS WHERE ?(QBF_FILTER) ORDER BY REFERENCE", new String[] {"NAME", "PRICEBUY", "PRICESELL", "CATEGORY", "CODE"})
-            , new SerializerWriteBasic(new Datas[] {Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING})
-            , ProductInfoExt.getSerializerRead());
+        return new StaticSentence(s, new QBFBuilder(
+                "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS WHERE ?(QBF_FILTER) ORDER BY REFERENCE",
+                new String[] { "NAME", "PRICEBUY", "PRICESELL", "CATEGORY", "CODE" }),
+                new SerializerWriteBasic(new Datas[] { Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE,
+                        Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING }),
+                ProductInfoExt.getSerializerRead());
     }
-    
+
     // Products list
     public SentenceList getProductListNormal() {
-        return new StaticSentence(s
-            , new QBFBuilder(
-              "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES " +
-              "FROM PRODUCTS WHERE ISCOM = " + s.DB.FALSE() + " AND ?(QBF_FILTER) ORDER BY REFERENCE", new String[] {"NAME", "PRICEBUY", "PRICESELL", "CATEGORY", "CODE"})
-            , new SerializerWriteBasic(new Datas[] {Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING})
-            , ProductInfoExt.getSerializerRead());
+        return new StaticSentence(s, new QBFBuilder(
+                "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS WHERE ISCOM = " + s.DB.FALSE() + " AND ?(QBF_FILTER) ORDER BY REFERENCE",
+                new String[] { "NAME", "PRICEBUY", "PRICESELL", "CATEGORY", "CODE" }),
+                new SerializerWriteBasic(new Datas[] { Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE,
+                        Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING }),
+                ProductInfoExt.getSerializerRead());
     }
-    
-    //Auxiliar list for a filter
+
+    // Auxiliar list for a filter
     public SentenceList getProductListAuxiliar() {
-         return new StaticSentence(s
-            , new QBFBuilder(
-              "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES " +
-              "FROM PRODUCTS WHERE ISCOM = " + s.DB.TRUE() + " AND ?(QBF_FILTER) ORDER BY REFERENCE", new String[] {"NAME", "PRICEBUY", "PRICESELL", "CATEGORY", "CODE"})
-            , new SerializerWriteBasic(new Datas[] {Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING})
-            , ProductInfoExt.getSerializerRead());
+        return new StaticSentence(s, new QBFBuilder(
+                "SELECT ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, TAXCAT, CATEGORY, ATTRIBUTESET_ID, IMAGE, ATTRIBUTES "
+                        +
+                        "FROM PRODUCTS WHERE ISCOM = " + s.DB.TRUE() + " AND ?(QBF_FILTER) ORDER BY REFERENCE",
+                new String[] { "NAME", "PRICEBUY", "PRICESELL", "CATEGORY", "CODE" }),
+                new SerializerWriteBasic(new Datas[] { Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE,
+                        Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING }),
+                ProductInfoExt.getSerializerRead());
     }
-    
-    //Tickets and Receipt list
+
+    // Tickets and Receipt list
     public SentenceList getTicketsList() {
-         return new StaticSentence(s
-            , new QBFBuilder(
-            "SELECT T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME, SUM(PM.TOTAL) "+ 
-            "FROM RECEIPTS R JOIN TICKETS T ON R.ID = T.ID LEFT OUTER JOIN PAYMENTS PM ON R.ID = PM.RECEIPT LEFT OUTER JOIN CUSTOMERS C ON C.ID = T.CUSTOMER LEFT OUTER JOIN PEOPLE P ON T.PERSON = P.ID " +
-            "WHERE ?(QBF_FILTER) GROUP BY T.ID, T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME ORDER BY R.DATENEW DESC, T.TICKETID", new String[] {"T.TICKETID", "T.TICKETTYPE", "PM.TOTAL", "R.DATENEW", "R.DATENEW", "P.NAME", "C.NAME"})
-            , new SerializerWriteBasic(new Datas[] {Datas.OBJECT, Datas.INT, Datas.OBJECT, Datas.INT, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.TIMESTAMP, Datas.OBJECT, Datas.TIMESTAMP, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING})
-            , new SerializerReadClass(FindTicketsInfo.class));
+        return new StaticSentence(s, new QBFBuilder(
+                "SELECT T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME, SUM(PM.TOTAL) " +
+                        "FROM RECEIPTS R JOIN TICKETS T ON R.ID = T.ID LEFT OUTER JOIN PAYMENTS PM ON R.ID = PM.RECEIPT LEFT OUTER JOIN CUSTOMERS C ON C.ID = T.CUSTOMER LEFT OUTER JOIN PEOPLE P ON T.PERSON = P.ID "
+                        +
+                        "WHERE ?(QBF_FILTER) GROUP BY T.ID, T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME ORDER BY R.DATENEW DESC, T.TICKETID",
+                new String[] { "T.TICKETID", "T.TICKETTYPE", "PM.TOTAL", "R.DATENEW", "R.DATENEW", "P.NAME",
+                        "C.NAME" }),
+                new SerializerWriteBasic(new Datas[] { Datas.OBJECT, Datas.INT, Datas.OBJECT, Datas.INT, Datas.OBJECT,
+                        Datas.DOUBLE, Datas.OBJECT, Datas.TIMESTAMP, Datas.OBJECT, Datas.TIMESTAMP, Datas.OBJECT,
+                        Datas.STRING, Datas.OBJECT, Datas.STRING }),
+                new SerializerReadClass(FindTicketsInfo.class));
     }
-    
-    //User list
+
+    // User list
     public final SentenceList getUserList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME FROM PEOPLE ORDER BY NAME"
-            , null
-            , new SerializerRead() { public Object readValues(DataRead dr) throws BasicException {
+        return new StaticSentence(s, "SELECT ID, NAME FROM PEOPLE ORDER BY NAME", null, new SerializerRead() {
+            public Object readValues(DataRead dr) throws BasicException {
                 return new TaxCategoryInfo(
-                        dr.getString(1), 
+                        dr.getString(1),
                         dr.getString(2));
-            }});
+            }
+        });
     }
-   
+
     // Listados para combo
     public final SentenceList getTaxList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME, CATEGORY, VALIDFROM, CUSTCATEGORY, PARENTID, RATE, RATECASCADE, RATEORDER FROM TAXES ORDER BY NAME"
-            , null
-            , new SerializerRead() { public Object readValues(DataRead dr) throws BasicException {
-                return new TaxInfo(
-                        dr.getString(1), 
-                        dr.getString(2),
-                        dr.getString(3),
-                        dr.getTimestamp(4),
-                        dr.getString(5),
-                        dr.getString(6),
-                        dr.getDouble(7).doubleValue(),
-                        dr.getBoolean(8).booleanValue(),
-                        dr.getInt(9));
-            }});
+        return new StaticSentence(s,
+                "SELECT ID, NAME, CATEGORY, VALIDFROM, CUSTCATEGORY, PARENTID, RATE, RATECASCADE, RATEORDER FROM TAXES ORDER BY NAME",
+                null, new SerializerRead() {
+                    public Object readValues(DataRead dr) throws BasicException {
+                        return new TaxInfo(
+                                dr.getString(1),
+                                dr.getString(2),
+                                dr.getString(3),
+                                dr.getTimestamp(4),
+                                dr.getString(5),
+                                dr.getString(6),
+                                dr.getDouble(7).doubleValue(),
+                                dr.getBoolean(8).booleanValue(),
+                                dr.getInt(9));
+                    }
+                });
     }
+
     public final SentenceList getCategoriesList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME, IMAGE FROM CATEGORIES ORDER BY NAME"
-            , null
-            , CategoryInfo.getSerializerRead());
+        return new StaticSentence(s, "SELECT ID, NAME, IMAGE FROM CATEGORIES ORDER BY NAME", null,
+                CategoryInfo.getSerializerRead());
     }
+
     public final SentenceList getTaxCustCategoriesList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME FROM TAXCUSTCATEGORIES ORDER BY NAME"
-            , null
-            , new SerializerRead() { public Object readValues(DataRead dr) throws BasicException {
-                return new TaxCustCategoryInfo(dr.getString(1), dr.getString(2));
-            }});
+        return new StaticSentence(s, "SELECT ID, NAME FROM TAXCUSTCATEGORIES ORDER BY NAME", null,
+                new SerializerRead() {
+                    public Object readValues(DataRead dr) throws BasicException {
+                        return new TaxCustCategoryInfo(dr.getString(1), dr.getString(2));
+                    }
+                });
     }
+
     public final SentenceList getTaxCategoriesList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME FROM TAXCATEGORIES ORDER BY NAME"
-            , null
-            , new SerializerRead() { public Object readValues(DataRead dr) throws BasicException {
+        return new StaticSentence(s, "SELECT ID, NAME FROM TAXCATEGORIES ORDER BY NAME", null, new SerializerRead() {
+            public Object readValues(DataRead dr) throws BasicException {
                 return new TaxCategoryInfo(dr.getString(1), dr.getString(2));
-            }});
+            }
+        });
     }
+
     public final SentenceList getAttributeSetList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME FROM ATTRIBUTESET ORDER BY NAME"
-            , null
-            , new SerializerRead() { public Object readValues(DataRead dr) throws BasicException {
+        return new StaticSentence(s, "SELECT ID, NAME FROM ATTRIBUTESET ORDER BY NAME", null, new SerializerRead() {
+            public Object readValues(DataRead dr) throws BasicException {
                 return new AttributeSetInfo(dr.getString(1), dr.getString(2));
-            }});
+            }
+        });
     }
+
     public final SentenceList getLocationsList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME, ADDRESS FROM LOCATIONS ORDER BY NAME"
-            , null
-            , new SerializerReadClass(LocationInfo.class));
+        return new StaticSentence(s, "SELECT ID, NAME, ADDRESS FROM LOCATIONS ORDER BY NAME", null,
+                new SerializerReadClass(LocationInfo.class));
     }
+
     public final SentenceList getFloorsList() {
-        return new StaticSentence(s
-            , "SELECT ID, NAME FROM FLOORS ORDER BY NAME"
-            , null
-            , new SerializerReadClass(FloorsInfo.class));
+        return new StaticSentence(s, "SELECT ID, NAME FROM FLOORS ORDER BY NAME", null,
+                new SerializerReadClass(FloorsInfo.class));
     }
 
     public CustomerInfoExt findCustomerExt(String card) throws BasicException {
-        return (CustomerInfoExt) new PreparedSentence(s
-                , "SELECT ID, TAXID, SEARCHKEY, NAME, CARD, TAXCATEGORY, NOTES, MAXDEBT, VISIBLE, CURDATE, CURDEBT" +
-                  ", FIRSTNAME, LASTNAME, EMAIL, PHONE, PHONE2, FAX" +
-                  ", ADDRESS, ADDRESS2, POSTAL, CITY, REGION, COUNTRY" +
-                  " FROM CUSTOMERS WHERE CARD = ? AND VISIBLE = " + s.DB.TRUE()
-                , SerializerWriteString.INSTANCE
-                , new CustomerExtRead()).find(card);
+        return (CustomerInfoExt) new PreparedSentence(s,
+                "SELECT ID, TAXID, SEARCHKEY, NAME, CARD, TAXCATEGORY, NOTES, MAXDEBT, VISIBLE, CURDATE, CURDEBT" +
+                        ", FIRSTNAME, LASTNAME, EMAIL, PHONE, PHONE2, FAX" +
+                        ", ADDRESS, ADDRESS2, POSTAL, CITY, REGION, COUNTRY" +
+                        " FROM CUSTOMERS WHERE CARD = ? AND VISIBLE = " + s.DB.TRUE(),
+                SerializerWriteString.INSTANCE, new CustomerExtRead()).find(card);
     }
 
     public CustomerInfoExt loadCustomerExt(String id) throws BasicException {
-        return (CustomerInfoExt) new PreparedSentence(s
-                , "SELECT ID, TAXID, SEARCHKEY, NAME, CARD, TAXCATEGORY, NOTES, MAXDEBT, VISIBLE, CURDATE, CURDEBT" +
-                  ", FIRSTNAME, LASTNAME, EMAIL, PHONE, PHONE2, FAX" +
-                  ", ADDRESS, ADDRESS2, POSTAL, CITY, REGION, COUNTRY" +
-                " FROM CUSTOMERS WHERE ID = ?"
-                , SerializerWriteString.INSTANCE
-                , new CustomerExtRead()).find(id);
+        return (CustomerInfoExt) new PreparedSentence(s,
+                "SELECT ID, TAXID, SEARCHKEY, NAME, CARD, TAXCATEGORY, NOTES, MAXDEBT, VISIBLE, CURDATE, CURDEBT" +
+                        ", FIRSTNAME, LASTNAME, EMAIL, PHONE, PHONE2, FAX" +
+                        ", ADDRESS, ADDRESS2, POSTAL, CITY, REGION, COUNTRY" +
+                        " FROM CUSTOMERS WHERE ID = ?",
+                SerializerWriteString.INSTANCE, new CustomerExtRead()).find(id);
     }
 
     public final boolean isCashActive(String id) throws BasicException {
@@ -290,19 +314,19 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         return new PreparedSentence(s,
                 "SELECT MONEY FROM CLOSEDCASH WHERE DATEEND IS NULL AND MONEY = ?",
                 SerializerWriteString.INSTANCE,
-                SerializerReadString.INSTANCE).find(id)
-            != null;
+                SerializerReadString.INSTANCE).find(id) != null;
     }
 
     public final TicketInfo loadTicket(final int tickettype, final int ticketid) throws BasicException {
-        TicketInfo ticket = (TicketInfo) new PreparedSentence(s
-                , "SELECT T.ID, T.TICKETTYPE, T.TICKETID, R.DATENEW, R.MONEY, R.ATTRIBUTES, P.ID, P.NAME, T.CUSTOMER FROM RECEIPTS R JOIN TICKETS T ON R.ID = T.ID LEFT OUTER JOIN PEOPLE P ON T.PERSON = P.ID WHERE T.TICKETTYPE = ? AND T.TICKETID = ?"
-                , SerializerWriteParams.INSTANCE
-                , new SerializerReadClass(TicketInfo.class))
-                .find(new DataParams() { public void writeValues() throws BasicException {
-                    setInt(1, tickettype);
-                    setInt(2, ticketid);
-                }});
+        TicketInfo ticket = (TicketInfo) new PreparedSentence(s,
+                "SELECT T.ID, T.TICKETTYPE, T.TICKETID, R.DATENEW, R.MONEY, R.ATTRIBUTES, P.ID, P.NAME, T.CUSTOMER FROM RECEIPTS R JOIN TICKETS T ON R.ID = T.ID LEFT OUTER JOIN PEOPLE P ON T.PERSON = P.ID WHERE T.TICKETTYPE = ? AND T.TICKETID = ?",
+                SerializerWriteParams.INSTANCE, new SerializerReadClass(TicketInfo.class))
+                .find(new DataParams() {
+                    public void writeValues() throws BasicException {
+                        setInt(1, tickettype);
+                        setInt(2, ticketid);
+                    }
+                });
         if (ticket != null) {
 
             String customerid = ticket.getCustomerId();
@@ -310,15 +334,15 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                     ? null
                     : loadCustomerExt(customerid));
 
-            ticket.setLines(new PreparedSentence(s
-                , "SELECT L.TICKET, L.LINE, L.PRODUCT, L.ATTRIBUTESETINSTANCE_ID, L.UNITS, L.PRICE, T.ID, T.NAME, T.CATEGORY, T.VALIDFROM, T.CUSTCATEGORY, T.PARENTID, T.RATE, T.RATECASCADE, T.RATEORDER, L.ATTRIBUTES " +
-                  "FROM TICKETLINES L, TAXES T WHERE L.TAXID = T.ID AND L.TICKET = ? ORDER BY L.LINE"
-                , SerializerWriteString.INSTANCE
-                , new SerializerReadClass(TicketLineInfo.class)).list(ticket.getId()));
-            ticket.setPayments(new PreparedSentence(s
-                , "SELECT PAYMENT, TOTAL, TRANSID FROM PAYMENTS WHERE RECEIPT = ?"
-                , SerializerWriteString.INSTANCE
-                , new SerializerReadClass(PaymentInfoTicket.class)).list(ticket.getId()));
+            ticket.setLines(new PreparedSentence(s,
+                    "SELECT L.TICKET, L.LINE, L.PRODUCT, L.ATTRIBUTESETINSTANCE_ID, L.UNITS, L.PRICE, T.ID, T.NAME, T.CATEGORY, T.VALIDFROM, T.CUSTCATEGORY, T.PARENTID, T.RATE, T.RATECASCADE, T.RATEORDER, L.ATTRIBUTES "
+                            +
+                            "FROM TICKETLINES L, TAXES T WHERE L.TAXID = T.ID AND L.TICKET = ? ORDER BY L.LINE",
+                    SerializerWriteString.INSTANCE, new SerializerReadClass(TicketLineInfo.class))
+                    .list(ticket.getId()));
+            ticket.setPayments(new PreparedSentence(s, "SELECT PAYMENT, TOTAL, TRANSID FROM PAYMENTS WHERE RECEIPT = ?",
+                    SerializerWriteString.INSTANCE, new SerializerReadClass(PaymentInfoTicket.class))
+                    .list(ticket.getId()));
         }
         return ticket;
     }
@@ -346,69 +370,72 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                 }
 
                 // new receipt
-                new PreparedSentence(s
-                    , "INSERT INTO RECEIPTS (ID, MONEY, DATENEW, ATTRIBUTES) VALUES (?, ?, ?, ?)"
-                    , SerializerWriteParams.INSTANCE
-                    ).exec(new DataParams() { public void writeValues() throws BasicException {
-                        setString(1, ticket.getId());
-                        setString(2, ticket.getActiveCash());
-                        setTimestamp(3, ticket.getDate());
-                        try {
-                            ByteArrayOutputStream o = new ByteArrayOutputStream();
-                            ticket.getProperties().storeToXML(o, AppLocal.APP_NAME, "UTF-8");
-                            setBytes(4, o.toByteArray());
-                        } catch (IOException e) {
-                            setBytes(4, null);
-                        }
-                    }});
+                new PreparedSentence(s, "INSERT INTO RECEIPTS (ID, MONEY, DATENEW, ATTRIBUTES) VALUES (?, ?, ?, ?)",
+                        SerializerWriteParams.INSTANCE).exec(new DataParams() {
+                            public void writeValues() throws BasicException {
+                                setString(1, ticket.getId());
+                                setString(2, ticket.getActiveCash());
+                                setTimestamp(3, ticket.getDate());
+                                try {
+                                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                                    ticket.getProperties().storeToXML(o, AppLocal.APP_NAME, "UTF-8");
+                                    setBytes(4, o.toByteArray());
+                                } catch (IOException e) {
+                                    setBytes(4, null);
+                                }
+                            }
+                        });
 
                 // new ticket
-                new PreparedSentence(s
-                    , "INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER) VALUES (?, ?, ?, ?, ?)"
-                    , SerializerWriteParams.INSTANCE
-                    ).exec(new DataParams() { public void writeValues() throws BasicException {
-                        setString(1, ticket.getId());
-                        setInt(2, ticket.getTicketType());
-                        setInt(3, ticket.getTicketId());
-                        setString(4, ticket.getUser().getId());
-                        setString(5, ticket.getCustomerId());
-                    }});
+                new PreparedSentence(s,
+                        "INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER) VALUES (?, ?, ?, ?, ?)",
+                        SerializerWriteParams.INSTANCE).exec(new DataParams() {
+                            public void writeValues() throws BasicException {
+                                setString(1, ticket.getId());
+                                setInt(2, ticket.getTicketType());
+                                setInt(3, ticket.getTicketId());
+                                setString(4, ticket.getUser().getId());
+                                setString(5, ticket.getCustomerId());
+                            }
+                        });
 
-                SentenceExec ticketlineinsert = new PreparedSentence(s
-                    , "INSERT INTO TICKETLINES (TICKET, LINE, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS, PRICE, TAXID, ATTRIBUTES) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-                    , SerializerWriteBuilder.INSTANCE);
+                SentenceExec ticketlineinsert = new PreparedSentence(s,
+                        "INSERT INTO TICKETLINES (TICKET, LINE, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS, PRICE, TAXID, ATTRIBUTES) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        SerializerWriteBuilder.INSTANCE);
 
                 for (TicketLineInfo l : ticket.getLines()) {
                     ticketlineinsert.exec(l);
-                    if (l.getProductID() != null)  {
+                    if (l.getProductID() != null) {
                         // update the stock
                         getStockDiaryInsert().exec(new Object[] {
-                            UUID.randomUUID().toString(),
-                            ticket.getDate(),
-                            l.getMultiply() < 0.0
-                                ? MovementReason.IN_REFUND.getKey()
-                                : MovementReason.OUT_SALE.getKey(),
-                            location,
-                            l.getProductID(),
-                            l.getProductAttSetInstId(),
-                            Double.valueOf(-l.getMultiply()),
-                            Double.valueOf(l.getPrice())
+                                UUID.randomUUID().toString(),
+                                ticket.getDate(),
+                                l.getMultiply() < 0.0
+                                        ? MovementReason.IN_REFUND.getKey()
+                                        : MovementReason.OUT_SALE.getKey(),
+                                location,
+                                l.getProductID(),
+                                l.getProductAttSetInstId(),
+                                Double.valueOf(-l.getMultiply()),
+                                Double.valueOf(l.getPrice())
                         });
                     }
                 }
 
-                SentenceExec paymentinsert = new PreparedSentence(s
-                    , "INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL, TRANSID, RETURNMSG) VALUES (?, ?, ?, ?, ?, ?)"
-                    , SerializerWriteParams.INSTANCE);
+                SentenceExec paymentinsert = new PreparedSentence(s,
+                        "INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL, TRANSID, RETURNMSG) VALUES (?, ?, ?, ?, ?, ?)",
+                        SerializerWriteParams.INSTANCE);
                 for (final PaymentInfo p : ticket.getPayments()) {
-                    paymentinsert.exec(new DataParams() { public void writeValues() throws BasicException {
-                        setString(1, UUID.randomUUID().toString());
-                        setString(2, ticket.getId());
-                        setString(3, p.getName());
-                        setDouble(4, p.getTotal());
-                        setString(5, ticket.getTransactionID());
-                        setBytes(6, (byte[]) Formats.BYTEA.parseValue(ticket.getReturnMessage()));
-                    }});
+                    paymentinsert.exec(new DataParams() {
+                        public void writeValues() throws BasicException {
+                            setString(1, UUID.randomUUID().toString());
+                            setString(2, ticket.getId());
+                            setString(3, p.getName());
+                            setDouble(4, p.getTotal());
+                            setString(5, ticket.getTransactionID());
+                            setBytes(6, (byte[]) Formats.BYTEA.parseValue(ticket.getReturnMessage()));
+                        }
+                    });
 
                     if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
 
@@ -416,97 +443,173 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                         ticket.getCustomer().updateCurDebt(p.getTotal(), ticket.getDate());
 
                         // save customer fields...
-                        getDebtUpdate().exec(new DataParams() { public void writeValues() throws BasicException {
-                            setDouble(1, ticket.getCustomer().getCurdebt());
-                            setTimestamp(2, ticket.getCustomer().getCurdate());
-                            setString(3, ticket.getCustomer().getId());
-                        }});
-                    }
-                }
-
-                SentenceExec taxlinesinsert = new PreparedSentence(s
-                        , "INSERT INTO TAXLINES (ID, RECEIPT, TAXID, BASE, AMOUNT)  VALUES (?, ?, ?, ?, ?)"
-                        , SerializerWriteParams.INSTANCE);
-                if (ticket.getTaxes() != null) {
-                    for (final TicketTaxInfo tickettax: ticket.getTaxes()) {
-                        taxlinesinsert.exec(new DataParams() { public void writeValues() throws BasicException {
-                            setString(1, UUID.randomUUID().toString());
-                            setString(2, ticket.getId());
-                            setString(3, tickettax.getTaxInfo().getId());
-                            setDouble(4, tickettax.getSubTotal());
-                            setDouble(5, tickettax.getTax());
-                        }});
-                    }
-                }
-
-                return null;
-            }
-        };
-        t.execute();
-    }
-
-    public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
-
-        Transaction t = new Transaction(s) {
-            public Object transact() throws BasicException {
-
-                // update the inventory
-                Date d = new Date();
-                for (int i = 0; i < ticket.getLinesCount(); i++) {
-                    if (ticket.getLine(i).getProductID() != null)  {
-                        // Hay que actualizar el stock si el hay producto
-                        getStockDiaryInsert().exec( new Object[] {
-                            UUID.randomUUID().toString(),
-                            d,
-                            ticket.getLine(i).getMultiply() >= 0.0
-                                ? MovementReason.IN_REFUND.getKey()
-                                : MovementReason.OUT_SALE.getKey(),
-                            location,
-                            ticket.getLine(i).getProductID(),
-                            ticket.getLine(i).getProductAttSetInstId(),
-                            Double.valueOf(ticket.getLine(i).getMultiply()),
-                            Double.valueOf(ticket.getLine(i).getPrice())
+                        getDebtUpdate().exec(new DataParams() {
+                            public void writeValues() throws BasicException {
+                                setDouble(1, ticket.getCustomer().getCurdebt());
+                                setTimestamp(2, ticket.getCustomer().getCurdate());
+                                setString(3, ticket.getCustomer().getId());
+                            }
                         });
                     }
                 }
 
-                // update customer debts
-                for (PaymentInfo p : ticket.getPayments()) {
-                    if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
-
-                        // udate customer fields...
-                        ticket.getCustomer().updateCurDebt(-p.getTotal(), ticket.getDate());
-
-                         // save customer fields...
-                        getDebtUpdate().exec(new DataParams() { public void writeValues() throws BasicException {
-                            setDouble(1, ticket.getCustomer().getCurdebt());
-                            setTimestamp(2, ticket.getCustomer().getCurdate());
-                            setString(3, ticket.getCustomer().getId());
-                        }});
+                SentenceExec taxlinesinsert = new PreparedSentence(s,
+                        "INSERT INTO TAXLINES (ID, RECEIPT, TAXID, BASE, AMOUNT)  VALUES (?, ?, ?, ?, ?)",
+                        SerializerWriteParams.INSTANCE);
+                if (ticket.getTaxes() != null) {
+                    for (final TicketTaxInfo tickettax : ticket.getTaxes()) {
+                        taxlinesinsert.exec(new DataParams() {
+                            public void writeValues() throws BasicException {
+                                setString(1, UUID.randomUUID().toString());
+                                setString(2, ticket.getId());
+                                setString(3, tickettax.getTaxInfo().getId());
+                                setDouble(4, tickettax.getSubTotal());
+                                setDouble(5, tickettax.getTax());
+                            }
+                        });
                     }
                 }
 
-                // and delete the receipt
-                new StaticSentence(s
-                    , "DELETE FROM TAXLINES WHERE RECEIPT = ?"
-                    , SerializerWriteString.INSTANCE).exec(ticket.getId());
-                new StaticSentence(s
-                    , "DELETE FROM PAYMENTS WHERE RECEIPT = ?"
-                    , SerializerWriteString.INSTANCE).exec(ticket.getId());
-                new StaticSentence(s
-                    , "DELETE FROM TICKETLINES WHERE TICKET = ?"
-                    , SerializerWriteString.INSTANCE).exec(ticket.getId());
-                new StaticSentence(s
-                    , "DELETE FROM TICKETS WHERE ID = ?"
-                    , SerializerWriteString.INSTANCE).exec(ticket.getId());
-                new StaticSentence(s
-                    , "DELETE FROM RECEIPTS WHERE ID = ?"
-                    , SerializerWriteString.INSTANCE).exec(ticket.getId());
+                // Norme
+                try {
+                    Connection conn = s.getConnection();
+                    FiscalSigner signer = getFiscalSigner();
+
+                    // Détermine s'il s'agit d'une vente normale ou d'un avoir/remboursement
+                    String docType = (ticket.getTicketType() == TicketInfo.RECEIPT_REFUND) ? "CREDIT_NOTE" : "TICKET";
+                    
+
+                    String signature = signer.signAndInsert(
+                            conn,
+                            docType,
+                            ticket.getId(),
+                            new Timestamp(ticket.getDate().getTime()),
+                            BigDecimal.valueOf(ticket.getTotal()));
+
+                    ticket.setFiscalSignature(signature);
+
+                    String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
+
+                    logJetEvent(
+                            conn,
+                            docType + "_VALIDATED",
+                            userId,
+                            "ID=" + ticket.getId() + " | NUM=" + ticket.getTicketId() + " | TTC=" + ticket.getTotal()
+                                    + " | SIG=" + signature.substring(0, 12));
+                } catch (SQLException e) {
+                    throw new BasicException("Échec du scellement fiscal du ticket : transaction annulée.", e);
+                }
                 return null;
             }
         };
         t.execute();
     }
+
+    // public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
+
+    //     Transaction t = new Transaction(s) {
+    //         public Object transact() throws BasicException {
+
+    //             // update the inventory
+    //             Date d = new Date();
+    //             for (int i = 0; i < ticket.getLinesCount(); i++) {
+    //                 if (ticket.getLine(i).getProductID() != null) {
+    //                     // Hay que actualizar el stock si el hay producto
+    //                     getStockDiaryInsert().exec(new Object[] {
+    //                             UUID.randomUUID().toString(),
+    //                             d,
+    //                             ticket.getLine(i).getMultiply() >= 0.0
+    //                                     ? MovementReason.IN_REFUND.getKey()
+    //                                     : MovementReason.OUT_SALE.getKey(),
+    //                             location,
+    //                             ticket.getLine(i).getProductID(),
+    //                             ticket.getLine(i).getProductAttSetInstId(),
+    //                             Double.valueOf(ticket.getLine(i).getMultiply()),
+    //                             Double.valueOf(ticket.getLine(i).getPrice())
+    //                     });
+    //                 }
+    //             }
+
+    //             // update customer debts
+    //             for (PaymentInfo p : ticket.getPayments()) {
+    //                 if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
+
+    //                     // udate customer fields...
+    //                     ticket.getCustomer().updateCurDebt(-p.getTotal(), ticket.getDate());
+
+    //                     // save customer fields...
+    //                     getDebtUpdate().exec(new DataParams() {
+    //                         public void writeValues() throws BasicException {
+    //                             setDouble(1, ticket.getCustomer().getCurdebt());
+    //                             setTimestamp(2, ticket.getCustomer().getCurdate());
+    //                             setString(3, ticket.getCustomer().getId());
+    //                         }
+    //                     });
+    //                 }
+    //             }
+
+    //             // and delete the receipt
+    //             new StaticSentence(s, "DELETE FROM TAXLINES WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
+    //                     .exec(ticket.getId());
+    //             new StaticSentence(s, "DELETE FROM PAYMENTS WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
+    //                     .exec(ticket.getId());
+    //             new StaticSentence(s, "DELETE FROM TICKETLINES WHERE TICKET = ?", SerializerWriteString.INSTANCE)
+    //                     .exec(ticket.getId());
+    //             new StaticSentence(s, "DELETE FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE)
+    //                     .exec(ticket.getId());
+    //             new StaticSentence(s, "DELETE FROM RECEIPTS WHERE ID = ?", SerializerWriteString.INSTANCE)
+    //                     .exec(ticket.getId());
+    //             return null;
+    //         }
+    //     };
+    //     t.execute();
+    // }
+
+    // Norme
+    public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
+    Transaction<Void> t = new Transaction<Void>(s) {
+        @Override
+        public Void transact() throws BasicException {
+            // 1. copyTicket() génère déjà automatiquement un nouvel UUID pour m_sId
+            TicketInfo creditNote = ticket.copyTicket();
+            creditNote.setTicketType(TicketInfo.RECEIPT_REFUND);
+            creditNote.setTicketId(getNextTicketRefundIndex());
+            creditNote.setDate(new java.util.Date());
+            creditNote.setActiveCash(ticket.getActiveCash());
+
+            // 2. Inversion des quantités sur chaque ligne
+            for (TicketLineInfo line : creditNote.getLines()) {
+                line.setMultiply(-Math.abs(line.getMultiply()));
+            }
+
+            // 3. Création des paiements négatifs (PaymentInfo est immuable dans Openbravo 2.30.2)
+            java.util.List<PaymentInfo> refundPayments = new java.util.ArrayList<>();
+            for (PaymentInfo payment : ticket.getPayments()) {
+                refundPayments.add(new PaymentInfoTicket(-Math.abs(payment.getTotal()), payment.getName()));
+            }
+            creditNote.setPayments(refundPayments);
+
+            // 4. Sauvegarde et scellement cryptographique de l'avoir via saveTicket
+            saveTicket(creditNote, location);
+
+            // 5. Trace explicite de l'annulation dans le Journal d'Événements Techniques
+            try {
+                String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
+                logJetEvent(
+                        s.getConnection(),
+                        "TICKET_VOID_BY_CREDIT_NOTE",
+                        userId,
+                        "Annulation du ticket d'origine ID=" + ticket.getId() + " par avoir ID=" + creditNote.getId()
+                );
+            } catch (SQLException e) {
+                throw new BasicException("Erreur lors de la journalisation JET de l'avoir.", e);
+            }
+
+            return null;
+        }
+    };
+    t.execute();
+}
 
     public final Integer getNextTicketIndex() throws BasicException {
         return (Integer) s.DB.getSequenceSentence(s, "TICKETSNUM").find();
@@ -521,27 +624,30 @@ public class DataLogicSales extends BeanFactoryDataSingle {
     }
 
     public final SentenceList getProductCatQBF() {
-        return new StaticSentence(s
-            , new QBFBuilder(
-                "SELECT P.ID, P.REFERENCE, P.CODE, P.NAME, P.ISCOM, P.ISSCALE, P.PRICEBUY, P.PRICESELL, P.CATEGORY, P.TAXCAT, P.ATTRIBUTESET_ID, P.IMAGE, P.STOCKCOST, P.STOCKVOLUME, CASE WHEN C.PRODUCT IS NULL THEN " + s.DB.FALSE() + " ELSE " + s.DB.TRUE() + " END, C.CATORDER, P.ATTRIBUTES " +
-                "FROM PRODUCTS P LEFT OUTER JOIN PRODUCTS_CAT C ON P.ID = C.PRODUCT " +
-                "WHERE ?(QBF_FILTER) " +
-                "ORDER BY P.REFERENCE", new String[] {"P.NAME", "P.PRICEBUY", "P.PRICESELL", "P.CATEGORY", "P.CODE"})
-            , new SerializerWriteBasic(new Datas[] {Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING})
-            , productsRow.getSerializerRead());
+        return new StaticSentence(s, new QBFBuilder(
+                "SELECT P.ID, P.REFERENCE, P.CODE, P.NAME, P.ISCOM, P.ISSCALE, P.PRICEBUY, P.PRICESELL, P.CATEGORY, P.TAXCAT, P.ATTRIBUTESET_ID, P.IMAGE, P.STOCKCOST, P.STOCKVOLUME, CASE WHEN C.PRODUCT IS NULL THEN "
+                        + s.DB.FALSE() + " ELSE " + s.DB.TRUE() + " END, C.CATORDER, P.ATTRIBUTES " +
+                        "FROM PRODUCTS P LEFT OUTER JOIN PRODUCTS_CAT C ON P.ID = C.PRODUCT " +
+                        "WHERE ?(QBF_FILTER) " +
+                        "ORDER BY P.REFERENCE",
+                new String[] { "P.NAME", "P.PRICEBUY", "P.PRICESELL", "P.CATEGORY", "P.CODE" }),
+                new SerializerWriteBasic(new Datas[] { Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE,
+                        Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING }),
+                productsRow.getSerializerRead());
     }
 
     public final SentenceExec getProductCatInsert() {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
                 Object[] values = (Object[]) params;
-                int i = new PreparedSentence(s
-                    , "INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, ATTRIBUTESET_ID, IMAGE, STOCKCOST, STOCKVOLUME, ATTRIBUTES) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                    , new SerializerWriteBasicExt(productsRow.getDatas(), new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16})).exec(params);
-                if (i > 0 && ((Boolean)values[14]).booleanValue()) {
-                    return new PreparedSentence(s
-                        , "INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, ?)"
-                        , new SerializerWriteBasicExt(productsRow.getDatas(), new int[] {0, 15})).exec(params);
+                int i = new PreparedSentence(s,
+                        "INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, ISCOM, ISSCALE, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, ATTRIBUTESET_ID, IMAGE, STOCKCOST, STOCKVOLUME, ATTRIBUTES) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        new SerializerWriteBasicExt(productsRow.getDatas(),
+                                new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16 }))
+                        .exec(params);
+                if (i > 0 && ((Boolean) values[14]).booleanValue()) {
+                    return new PreparedSentence(s, "INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, ?)",
+                            new SerializerWriteBasicExt(productsRow.getDatas(), new int[] { 0, 15 })).exec(params);
                 } else {
                     return i;
                 }
@@ -553,22 +659,23 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
                 Object[] values = (Object[]) params;
-                int i = new PreparedSentence(s
-                    , "UPDATE PRODUCTS SET ID = ?, REFERENCE = ?, CODE = ?, NAME = ?, ISCOM = ?, ISSCALE = ?, PRICEBUY = ?, PRICESELL = ?, CATEGORY = ?, TAXCAT = ?, ATTRIBUTESET_ID = ?, IMAGE = ?, STOCKCOST = ?, STOCKVOLUME = ?, ATTRIBUTES = ? WHERE ID = ?"
-                    , new SerializerWriteBasicExt(productsRow.getDatas(), new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 0})).exec(params);
+                int i = new PreparedSentence(s,
+                        "UPDATE PRODUCTS SET ID = ?, REFERENCE = ?, CODE = ?, NAME = ?, ISCOM = ?, ISSCALE = ?, PRICEBUY = ?, PRICESELL = ?, CATEGORY = ?, TAXCAT = ?, ATTRIBUTESET_ID = ?, IMAGE = ?, STOCKCOST = ?, STOCKVOLUME = ?, ATTRIBUTES = ? WHERE ID = ?",
+                        new SerializerWriteBasicExt(productsRow.getDatas(),
+                                new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 0 }))
+                        .exec(params);
                 if (i > 0) {
-                    if (((Boolean)values[14]).booleanValue()) {
-                        if (new PreparedSentence(s
-                                , "UPDATE PRODUCTS_CAT SET CATORDER = ? WHERE PRODUCT = ?"
-                                , new SerializerWriteBasicExt(productsRow.getDatas(), new int[] {15, 0})).exec(params) == 0) {
-                            new PreparedSentence(s
-                                , "INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, ?)"
-                                , new SerializerWriteBasicExt(productsRow.getDatas(), new int[] {0, 15})).exec(params);
+                    if (((Boolean) values[14]).booleanValue()) {
+                        if (new PreparedSentence(s, "UPDATE PRODUCTS_CAT SET CATORDER = ? WHERE PRODUCT = ?",
+                                new SerializerWriteBasicExt(productsRow.getDatas(), new int[] { 15, 0 }))
+                                .exec(params) == 0) {
+                            new PreparedSentence(s, "INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, ?)",
+                                    new SerializerWriteBasicExt(productsRow.getDatas(), new int[] { 0, 15 }))
+                                    .exec(params);
                         }
                     } else {
-                        new PreparedSentence(s
-                            , "DELETE FROM PRODUCTS_CAT WHERE PRODUCT = ?"
-                            , new SerializerWriteBasicExt(productsRow.getDatas(), new int[] {0})).exec(params);
+                        new PreparedSentence(s, "DELETE FROM PRODUCTS_CAT WHERE PRODUCT = ?",
+                                new SerializerWriteBasicExt(productsRow.getDatas(), new int[] { 0 })).exec(params);
                     }
                 }
                 return i;
@@ -579,42 +686,40 @@ public class DataLogicSales extends BeanFactoryDataSingle {
     public final SentenceExec getProductCatDelete() {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
-                new PreparedSentence(s
-                    , "DELETE FROM PRODUCTS_CAT WHERE PRODUCT = ?"
-                    , new SerializerWriteBasicExt(productsRow.getDatas(), new int[] {0})).exec(params);
-                return new PreparedSentence(s
-                    , "DELETE FROM PRODUCTS WHERE ID = ?"
-                    , new SerializerWriteBasicExt(productsRow.getDatas(), new int[] {0})).exec(params);
+                new PreparedSentence(s, "DELETE FROM PRODUCTS_CAT WHERE PRODUCT = ?",
+                        new SerializerWriteBasicExt(productsRow.getDatas(), new int[] { 0 })).exec(params);
+                return new PreparedSentence(s, "DELETE FROM PRODUCTS WHERE ID = ?",
+                        new SerializerWriteBasicExt(productsRow.getDatas(), new int[] { 0 })).exec(params);
             }
         };
     }
 
     public final SentenceExec getDebtUpdate() {
 
-        return new PreparedSentence(s
-                , "UPDATE CUSTOMERS SET CURDEBT = ?, CURDATE = ? WHERE ID = ?"
-                , SerializerWriteParams.INSTANCE);
+        return new PreparedSentence(s, "UPDATE CUSTOMERS SET CURDEBT = ?, CURDATE = ? WHERE ID = ?",
+                SerializerWriteParams.INSTANCE);
     }
 
     public final SentenceExec getStockDiaryInsert() {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
                 int updateresult = ((Object[]) params)[5] == null // si ATTRIBUTESETINSTANCE_ID is null
-                    ? new PreparedSentence(s
-                        , "UPDATE STOCKCURRENT SET UNITS = (UNITS + ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID IS NULL"
-                        , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {6, 3, 4})).exec(params)
-                    : new PreparedSentence(s
-                        , "UPDATE STOCKCURRENT SET UNITS = (UNITS + ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID = ?"
-                        , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {6, 3, 4, 5})).exec(params);
+                        ? new PreparedSentence(s,
+                                "UPDATE STOCKCURRENT SET UNITS = (UNITS + ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID IS NULL",
+                                new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 6, 3, 4 })).exec(params)
+                        : new PreparedSentence(s,
+                                "UPDATE STOCKCURRENT SET UNITS = (UNITS + ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID = ?",
+                                new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 6, 3, 4, 5 })).exec(params);
 
                 if (updateresult == 0) {
-                    new PreparedSentence(s
-                        , "INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS) VALUES (?, ?, ?, ?)"
-                        , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {3, 4, 5, 6})).exec(params);
+                    new PreparedSentence(s,
+                            "INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS) VALUES (?, ?, ?, ?)",
+                            new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 3, 4, 5, 6 })).exec(params);
                 }
-                return new PreparedSentence(s
-                    , "INSERT INTO STOCKDIARY (ID, DATENEW, REASON, LOCATION, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS, PRICE) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-                    , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {0, 1, 2, 3, 4, 5, 6, 7})).exec(params);
+                return new PreparedSentence(s,
+                        "INSERT INTO STOCKDIARY (ID, DATENEW, REASON, LOCATION, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS, PRICE) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 0, 1, 2, 3, 4, 5, 6, 7 }))
+                        .exec(params);
             }
         };
     }
@@ -623,21 +728,20 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
                 int updateresult = ((Object[]) params)[5] == null // if ATTRIBUTESETINSTANCE_ID is null
-                        ? new PreparedSentence(s
-                            , "UPDATE STOCKCURRENT SET UNITS = (UNITS - ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID IS NULL"
-                            , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {6, 3, 4})).exec(params)
-                        : new PreparedSentence(s
-                            , "UPDATE STOCKCURRENT SET UNITS = (UNITS - ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID = ?"
-                            , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {6, 3, 4, 5})).exec(params);
+                        ? new PreparedSentence(s,
+                                "UPDATE STOCKCURRENT SET UNITS = (UNITS - ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID IS NULL",
+                                new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 6, 3, 4 })).exec(params)
+                        : new PreparedSentence(s,
+                                "UPDATE STOCKCURRENT SET UNITS = (UNITS - ?) WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID = ?",
+                                new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 6, 3, 4, 5 })).exec(params);
 
                 if (updateresult == 0) {
-                    new PreparedSentence(s
-                        , "INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS) VALUES (?, ?, ?, -(?))"
-                        , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {3, 4, 5, 6})).exec(params);
+                    new PreparedSentence(s,
+                            "INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, ATTRIBUTESETINSTANCE_ID, UNITS) VALUES (?, ?, ?, -(?))",
+                            new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 3, 4, 5, 6 })).exec(params);
                 }
-                return new PreparedSentence(s
-                    , "DELETE FROM STOCKDIARY WHERE ID = ?"
-                    , new SerializerWriteBasicExt(stockdiaryDatas, new int[] {0})).exec(params);
+                return new PreparedSentence(s, "DELETE FROM STOCKDIARY WHERE ID = ?",
+                        new SerializerWriteBasicExt(stockdiaryDatas, new int[] { 0 })).exec(params);
             }
         };
     }
@@ -645,12 +749,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
     public final SentenceExec getPaymentMovementInsert() {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
-                new PreparedSentence(s
-                    , "INSERT INTO RECEIPTS (ID, MONEY, DATENEW) VALUES (?, ?, ?)"
-                    , new SerializerWriteBasicExt(paymenttabledatas, new int[] {0, 1, 2})).exec(params);
-                return new PreparedSentence(s
-                    , "INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL) VALUES (?, ?, ?, ?)"
-                    , new SerializerWriteBasicExt(paymenttabledatas, new int[] {3, 0, 4, 5})).exec(params);
+                new PreparedSentence(s, "INSERT INTO RECEIPTS (ID, MONEY, DATENEW) VALUES (?, ?, ?)",
+                        new SerializerWriteBasicExt(paymenttabledatas, new int[] { 0, 1, 2 })).exec(params);
+                return new PreparedSentence(s, "INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL) VALUES (?, ?, ?, ?)",
+                        new SerializerWriteBasicExt(paymenttabledatas, new int[] { 3, 0, 4, 5 })).exec(params);
             }
         };
     }
@@ -658,12 +760,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
     public final SentenceExec getPaymentMovementDelete() {
         return new SentenceExecTransaction(s) {
             public int execInTransaction(Object params) throws BasicException {
-                new PreparedSentence(s
-                    , "DELETE FROM PAYMENTS WHERE ID = ?"
-                    , new SerializerWriteBasicExt(paymenttabledatas, new int[] {3})).exec(params);
-                return new PreparedSentence(s
-                    , "DELETE FROM RECEIPTS WHERE ID = ?"
-                    , new SerializerWriteBasicExt(paymenttabledatas, new int[] {0})).exec(params);
+                new PreparedSentence(s, "DELETE FROM PAYMENTS WHERE ID = ?",
+                        new SerializerWriteBasicExt(paymenttabledatas, new int[] { 3 })).exec(params);
+                return new PreparedSentence(s, "DELETE FROM RECEIPTS WHERE ID = ?",
+                        new SerializerWriteBasicExt(paymenttabledatas, new int[] { 0 })).exec(params);
             }
         };
     }
@@ -671,79 +771,74 @@ public class DataLogicSales extends BeanFactoryDataSingle {
     public final double findProductStock(String warehouse, String id, String attsetinstid) throws BasicException {
 
         PreparedSentence p = attsetinstid == null
-                ? new PreparedSentence(s, "SELECT UNITS FROM STOCKCURRENT WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID IS NULL"
-                    , new SerializerWriteBasic(Datas.STRING, Datas.STRING)
-                    , SerializerReadDouble.INSTANCE)
-                : new PreparedSentence(s, "SELECT UNITS FROM STOCKCURRENT WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID = ?"
-                    , new SerializerWriteBasic(Datas.STRING, Datas.STRING, Datas.STRING)
-                    , SerializerReadDouble.INSTANCE);
+                ? new PreparedSentence(s,
+                        "SELECT UNITS FROM STOCKCURRENT WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID IS NULL",
+                        new SerializerWriteBasic(Datas.STRING, Datas.STRING), SerializerReadDouble.INSTANCE)
+                : new PreparedSentence(s,
+                        "SELECT UNITS FROM STOCKCURRENT WHERE LOCATION = ? AND PRODUCT = ? AND ATTRIBUTESETINSTANCE_ID = ?",
+                        new SerializerWriteBasic(Datas.STRING, Datas.STRING, Datas.STRING),
+                        SerializerReadDouble.INSTANCE);
 
         Double d = (Double) p.find(warehouse, id, attsetinstid);
         return d == null ? 0.0 : d.doubleValue();
     }
 
     public final SentenceExec getCatalogCategoryAdd() {
-        return new StaticSentence(s
-                , "INSERT INTO PRODUCTS_CAT(PRODUCT, CATORDER) SELECT ID, " + s.DB.INTEGER_NULL() + " FROM PRODUCTS WHERE CATEGORY = ?"
-                , SerializerWriteString.INSTANCE);
+        return new StaticSentence(s, "INSERT INTO PRODUCTS_CAT(PRODUCT, CATORDER) SELECT ID, " + s.DB.INTEGER_NULL()
+                + " FROM PRODUCTS WHERE CATEGORY = ?", SerializerWriteString.INSTANCE);
     }
+
     public final SentenceExec getCatalogCategoryDel() {
-        return new StaticSentence(s
-                , "DELETE FROM PRODUCTS_CAT WHERE PRODUCT = ANY (SELECT ID FROM PRODUCTS WHERE CATEGORY = ?)"
-                , SerializerWriteString.INSTANCE);
+        return new StaticSentence(s,
+                "DELETE FROM PRODUCTS_CAT WHERE PRODUCT = ANY (SELECT ID FROM PRODUCTS WHERE CATEGORY = ?)",
+                SerializerWriteString.INSTANCE);
     }
 
     public final TableDefinition getTableCategories() {
         return new TableDefinition(s,
-            "CATEGORIES"
-            , new String[] {"ID", "NAME", "PARENTID", "IMAGE"}
-            , new String[] {"ID", AppLocal.getIntString("Label.Name"), "", AppLocal.getIntString("label.image")}
-            , new Datas[] {Datas.STRING, Datas.STRING, Datas.STRING, Datas.IMAGE}
-            , new Formats[] {Formats.STRING, Formats.STRING, Formats.STRING, Formats.NULL}
-            , new int[] {0}
-        );
+                "CATEGORIES", new String[] { "ID", "NAME", "PARENTID", "IMAGE" },
+                new String[] { "ID", AppLocal.getIntString("Label.Name"), "", AppLocal.getIntString("label.image") },
+                new Datas[] { Datas.STRING, Datas.STRING, Datas.STRING, Datas.IMAGE },
+                new Formats[] { Formats.STRING, Formats.STRING, Formats.STRING, Formats.NULL }, new int[] { 0 });
     }
+
     public final TableDefinition getTableTaxes() {
         return new TableDefinition(s,
-            "TAXES"
-            , new String[] {"ID", "NAME", "CATEGORY", "VALIDFROM", "CUSTCATEGORY", "PARENTID", "RATE", "RATECASCADE", "RATEORDER"}
-            , new String[] {"ID", AppLocal.getIntString("Label.Name"), AppLocal.getIntString("label.taxcategory"), AppLocal.getIntString("Label.ValidFrom"), AppLocal.getIntString("label.custtaxcategory"), AppLocal.getIntString("label.taxparent"), AppLocal.getIntString("label.dutyrate"), AppLocal.getIntString("label.cascade"), AppLocal.getIntString("label.order")}
-            , new Datas[] {Datas.STRING, Datas.STRING, Datas.STRING, Datas.TIMESTAMP, Datas.STRING, Datas.STRING, Datas.DOUBLE, Datas.BOOLEAN, Datas.INT}
-            , new Formats[] {Formats.STRING, Formats.STRING, Formats.STRING, Formats.TIMESTAMP, Formats.STRING, Formats.STRING, Formats.PERCENT, Formats.BOOLEAN, Formats.INT}
-            , new int[] {0}
-        );
+                "TAXES",
+                new String[] { "ID", "NAME", "CATEGORY", "VALIDFROM", "CUSTCATEGORY", "PARENTID", "RATE", "RATECASCADE",
+                        "RATEORDER" },
+                new String[] { "ID", AppLocal.getIntString("Label.Name"), AppLocal.getIntString("label.taxcategory"),
+                        AppLocal.getIntString("Label.ValidFrom"), AppLocal.getIntString("label.custtaxcategory"),
+                        AppLocal.getIntString("label.taxparent"), AppLocal.getIntString("label.dutyrate"),
+                        AppLocal.getIntString("label.cascade"), AppLocal.getIntString("label.order") },
+                new Datas[] { Datas.STRING, Datas.STRING, Datas.STRING, Datas.TIMESTAMP, Datas.STRING, Datas.STRING,
+                        Datas.DOUBLE, Datas.BOOLEAN, Datas.INT },
+                new Formats[] { Formats.STRING, Formats.STRING, Formats.STRING, Formats.TIMESTAMP, Formats.STRING,
+                        Formats.STRING, Formats.PERCENT, Formats.BOOLEAN, Formats.INT },
+                new int[] { 0 });
     }
 
     public final TableDefinition getTableTaxCustCategories() {
         return new TableDefinition(s,
-            "TAXCUSTCATEGORIES"
-            , new String[] {"ID", "NAME"}
-            , new String[] {"ID", AppLocal.getIntString("Label.Name")}
-            , new Datas[] {Datas.STRING, Datas.STRING}
-            , new Formats[] {Formats.STRING, Formats.STRING}
-            , new int[] {0}
-        );
+                "TAXCUSTCATEGORIES", new String[] { "ID", "NAME" },
+                new String[] { "ID", AppLocal.getIntString("Label.Name") }, new Datas[] { Datas.STRING, Datas.STRING },
+                new Formats[] { Formats.STRING, Formats.STRING }, new int[] { 0 });
     }
+
     public final TableDefinition getTableTaxCategories() {
         return new TableDefinition(s,
-            "TAXCATEGORIES"
-            , new String[] {"ID", "NAME"}
-            , new String[] {"ID", AppLocal.getIntString("Label.Name")}
-            , new Datas[] {Datas.STRING, Datas.STRING}
-            , new Formats[] {Formats.STRING, Formats.STRING}
-            , new int[] {0}
-        );
+                "TAXCATEGORIES", new String[] { "ID", "NAME" },
+                new String[] { "ID", AppLocal.getIntString("Label.Name") }, new Datas[] { Datas.STRING, Datas.STRING },
+                new Formats[] { Formats.STRING, Formats.STRING }, new int[] { 0 });
     }
 
     public final TableDefinition getTableLocations() {
         return new TableDefinition(s,
-            "LOCATIONS"
-            , new String[] {"ID", "NAME", "ADDRESS"}
-            , new String[] {"ID", AppLocal.getIntString("label.locationname"), AppLocal.getIntString("label.locationaddress")}
-            , new Datas[] {Datas.STRING, Datas.STRING, Datas.STRING}
-            , new Formats[] {Formats.STRING, Formats.STRING, Formats.STRING}
-            , new int[] {0}
-        );
+                "LOCATIONS", new String[] { "ID", "NAME", "ADDRESS" },
+                new String[] { "ID", AppLocal.getIntString("label.locationname"),
+                        AppLocal.getIntString("label.locationaddress") },
+                new Datas[] { Datas.STRING, Datas.STRING, Datas.STRING },
+                new Formats[] { Formats.STRING, Formats.STRING, Formats.STRING }, new int[] { 0 });
     }
 
     protected static class CustomerExtRead implements SerializerRead {
@@ -775,4 +870,61 @@ public class DataLogicSales extends BeanFactoryDataSingle {
             return c;
         }
     }
+
+    // Norme
+    private FiscalSigner getFiscalSigner() {
+        String fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY");
+        if (fiscalKey == null || fiscalKey.isBlank()) {
+            throw new IllegalStateException(
+                    "Variable d'environnement OPENBRAVO_FISCAL_KEY manquante : encaissement bloqué par sécurité fiscale.");
+        }
+        return new FiscalSigner(fiscalKey, "V1");
+    }
+
+    /**
+     * Enregistre un événement technique chaîné dans JET_EVENTS (critère ISCA).
+     */
+    public void logJetEvent(Connection conn, String eventCode, String userId, String details) throws SQLException {
+        FiscalSigner signer = getFiscalSigner();
+        String prevHash = signer.getGenesisHash();
+
+        String selectLast = "SELECT CURR_HASH FROM JET_EVENTS ORDER BY ID DESC LIMIT 1 FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(selectLast);
+                ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                prevHash = rs.getString("CURR_HASH");
+            }
+        }
+
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+        String hostName;
+        try {
+            hostName = InetAddress.getLocalHost().getHostName();
+        } catch (Exception e) {
+            hostName = "UNKNOWN_POS";
+        }
+
+        // Calcul du hash chaîné de l'événement technique
+        String currHash = signer.computeHash(
+                "JET_" + eventCode,
+                userId + "@" + hostName,
+                now,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                prevHash);
+
+        String insertSql = "INSERT INTO JET_EVENTS (EVENT_DATE, EVENT_CODE, USER_ID, HOST_NAME, DETAILS, PREV_HASH, CURR_HASH) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+            ps.setTimestamp(1, now);
+            ps.setString(2, eventCode);
+            ps.setString(3, userId != null ? userId : "SYSTEM");
+            ps.setString(4, hostName);
+            ps.setString(5, details);
+            ps.setString(6, prevHash);
+            ps.setString(7, currHash);
+            ps.executeUpdate();
+        }
+    }
+
 }

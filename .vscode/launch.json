@@ -6,6 +6,13 @@
     "configurations": [
         {
             "type": "java",
+            "name": "FiscalComplianceTest",
+            "request": "launch",
+            "mainClass": "com.openbravo.pos.util.FiscalComplianceTest",
+            "projectName": "Openbravo POS"
+        },
+        {
+            "type": "java",
             "name": "Current File",
             "request": "launch",
             "mainClass": "${file}"
@@ -22,7 +29,8 @@
             "name": "StartPOS",
             "request": "launch",
             "mainClass": "com.openbravo.pos.forms.StartPOS",
-            "projectName": "Openbravo POS"
+            "projectName": "Openbravo POS",
+            "envFile": "${workspaceFolder}/.env"
         },
         {
             "type": "java",

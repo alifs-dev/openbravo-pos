@@ -22,6 +22,10 @@
 <output>
     <display>
         <line>
+            <text align="center" length="42">*** DUPLICATA - NE PAS ENCAISSER ***</text>
+        </line>
+        
+        <line>
             <text align="left" length="10">Total.</text>
             <text align="right" length="10">${ticket.printTotal()}</text>
         </line>

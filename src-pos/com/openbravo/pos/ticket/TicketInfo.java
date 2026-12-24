@@ -59,6 +59,8 @@ public class TicketInfo implements SerializableRead, Externalizable {
     private List<TicketTaxInfo> taxes;
     private String m_sResponse;
 
+    private String fiscalSignature = "";
+
     /** Creates new TicketModel */
     public TicketInfo() {
         m_sId = UUID.randomUUID().toString();
@@ -77,7 +79,8 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public void writeExternal(ObjectOutput out) throws IOException {
-        // esto es solo para serializar tickets que no estan en la bolsa de tickets pendientes
+        // esto es solo para serializar tickets que no estan en la bolsa de tickets
+        // pendientes
         out.writeObject(m_sId);
         out.writeInt(tickettype);
         out.writeInt(m_iTicketId);
@@ -88,7 +91,8 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
-        // esto es solo para serializar tickets que no estan en la bolsa de tickets pendientes
+        // esto es solo para serializar tickets que no estan en la bolsa de tickets
+        // pendientes
         m_sId = (String) in.readObject();
         tickettype = in.readInt();
         m_iTicketId = in.readInt();
@@ -169,7 +173,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
 
     public void setTicketId(int iTicketId) {
         m_iTicketId = iTicketId;
-    // refreshLines();
+        // refreshLines();
     }
 
     public String getName(Object info) {
@@ -190,7 +194,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
         } else {
             name.append(info.toString());
         }
-        
+
         return name.toString();
     }
 
@@ -229,17 +233,17 @@ public class TicketInfo implements SerializableRead, Externalizable {
             return m_Customer.getId();
         }
     }
-    
-    public String getTransactionID(){
-        return (getPayments().size()>0)
-            ? ( getPayments().get(getPayments().size()-1) ).getTransactionID()
-            : StringUtils.getCardNumber(); //random transaction ID
+
+    public String getTransactionID() {
+        return (getPayments().size() > 0)
+                ? (getPayments().get(getPayments().size() - 1)).getTransactionID()
+                : StringUtils.getCardNumber(); // random transaction ID
     }
-    
-    public String getReturnMessage(){
-        return ( (getPayments().get(getPayments().size()-1)) instanceof PaymentInfoMagcard )
-            ? ((PaymentInfoMagcard)(getPayments().get(getPayments().size()-1))).getReturnMessage()
-            : LocalRes.getIntString("button.ok");
+
+    public String getReturnMessage() {
+        return ((getPayments().get(getPayments().size() - 1)) instanceof PaymentInfoMagcard)
+                ? ((PaymentInfoMagcard) (getPayments().get(getPayments().size() - 1))).getReturnMessage()
+                : LocalRes.getIntString("button.ok");
     }
 
     public void setActiveCash(String value) {
@@ -300,7 +304,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
     public int getLinesCount() {
         return m_aLines.size();
     }
-    
+
     public double getArticlesCount() {
         double dArticles = 0.0;
         TicketLineInfo oLine;
@@ -337,7 +341,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public double getTotal() {
-        
+
         return getSubTotal() + getTax();
     }
 
@@ -415,7 +419,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
             t.add(oLine.getSubValue());
         }
 
-        // return dSuma;       
+        // return dSuma;
         Collection<TicketTaxInfo> avalues = m.values();
         return avalues.toArray(new TicketTaxInfo[avalues.size()]);
     }
@@ -459,5 +463,24 @@ public class TicketInfo implements SerializableRead, Externalizable {
 
     public String printTotalPaid() {
         return Formats.CURRENCY.formatValue(Double.valueOf(getTotalPaid()));
+    }
+
+    public void setFiscalSignature(String fiscalSignature) {
+        this.fiscalSignature = fiscalSignature;
+    }
+
+    public String getFiscalSignature() {
+        return this.fiscalSignature;
+    }
+
+    /**
+     * Retourne les 12 premiers caractères de la signature HMAC-SHA256 et la version
+     * logicielle.
+     */
+    public String printFiscalSignature() {
+        if (fiscalSignature == null || fiscalSignature.length() < 12) {
+            return "NON SCELLE";
+        }
+        return fiscalSignature.substring(0, 12).toUpperCase();
     }
 }

@@ -27,9 +27,13 @@ import com.openbravo.beans.LocaleResources;
  */
 public class AppLocal {
     
-    public static final String APP_NAME = "Openbravo POS";
-    public static final String APP_ID = "openbravopos";
-    public static final String APP_VERSION = "2.30.2";
+    // public static final String APP_NAME = "Openbravo POS";
+    // public static final String APP_ID = "openbravopos";
+    // public static final String APP_VERSION = "2.30.2";
+
+    public static final String APP_NAME = "Openbravo POS - Fork alifs-dev";
+    public static final String APP_ID = "openbravopos-alifs-dev";
+    public static final String APP_VERSION = "1.0";   
   
     // private static List<ResourceBundle> m_messages;
     private static LocaleResources m_resources;
