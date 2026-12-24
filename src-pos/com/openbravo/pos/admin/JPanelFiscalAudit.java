@@ -1,130 +1,181 @@
 package com.openbravo.pos.admin;
 
 import com.openbravo.basic.BasicException;
-import com.openbravo.data.gui.MessageInf;
-import com.openbravo.pos.forms.AppView;
-import com.openbravo.pos.forms.BeanFactoryApp;
-import com.openbravo.pos.forms.BeanFactoryException;
-import com.openbravo.pos.forms.DataLogicSales;
-import com.openbravo.pos.forms.JPanelView;
-import com.openbravo.pos.util.FiscalArchiver;
-import com.openbravo.pos.util.FiscalSigner;
-import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.awt.Font;
+import com.openbravo.data.loader.Session;
+import com.openbravo.pos.forms.*;
+import java.awt.*;
 import java.io.File;
 import java.sql.Connection;
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import javax.swing.BorderFactory;
-import javax.swing.JButton;
-import javax.swing.JComponent;
-import javax.swing.JFileChooser;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
+import java.util.Calendar;
+import java.util.Date;
+import javax.swing.*;
+import com.openbravo.pos.util.FiscalSigner;
+import com.openbravo.pos.util.FiscalArchiver;
 
 public class JPanelFiscalAudit extends JPanel implements JPanelView, BeanFactoryApp {
 
     private AppView m_App;
-    private DataLogicSales m_dlSales;
-    private JTextArea m_txtLog;
+    private Session m_Session;
+
+    private JButton btnRunAudit;
+    private JButton btnExportArchive;
+    private JLabel lblStatusBadge;
+    private JTextArea txtReport;
+
+    public JPanelFiscalAudit() {
+        initComponents();
+    }
 
     @Override
     public void init(AppView app) throws BeanFactoryException {
-        this.m_App = app;
-        this.m_dlSales = (DataLogicSales) app.getBean("com.openbravo.pos.forms.DataLogicSales");
-        initComponents();
+        m_App = app;
+        m_Session = app.getSession();
+    }
+
+    @Override
+    public Object getBean() {
+        return this;
+    }
+
+    @Override
+    public String getTitle() {
+        return "Audit Fiscal & Archivage (ISCA / NF525)";
+    }
+
+    @Override
+    public void activate() throws BasicException {
+        lblStatusBadge.setText("En attente de contrôle...");
+        lblStatusBadge.setBackground(Color.LIGHT_GRAY);
+        lblStatusBadge.setForeground(Color.BLACK);
+    }
+
+    @Override
+    public boolean deactivate() {
+        return true;
+    }
+
+    @Override
+    public JComponent getComponent() {
+        return this;
     }
 
     private void initComponents() {
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
-        JButton btnVerify = new JButton("1. Vérifier l'intégrité de la chaîne (ISCA)");
-        JButton btnArchive = new JButton("2. Exporter l'archive fiscale (XML + SHA-256)");
+        // Barre supérieure avec boutons et badge de statut
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 10));
 
-        btnVerify.addActionListener(e -> runIntegrityCheck());
-        btnArchive.addActionListener(e -> runFiscalArchive());
+        btnRunAudit = new JButton("Lancer l'Audit Fiscal");
+        btnRunAudit.setFont(new Font("SansSerif", Font.BOLD, 14));
+        btnRunAudit.setPreferredSize(new Dimension(200, 45));
+        btnRunAudit.addActionListener(e -> executeAudit());
 
-        topPanel.add(btnVerify);
-        topPanel.add(btnArchive);
+        btnExportArchive = new JButton("Exporter Archive Scellée");
+        btnExportArchive.setFont(new Font("SansSerif", Font.BOLD, 14));
+        btnExportArchive.setPreferredSize(new Dimension(220, 45));
+        btnExportArchive.addActionListener(e -> executeArchive());
 
-        m_txtLog = new JTextArea();
-        m_txtLog.setEditable(false);
-        m_txtLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        lblStatusBadge = new JLabel(" PRÊT ", SwingConstants.CENTER);
+        lblStatusBadge.setOpaque(true);
+        lblStatusBadge.setFont(new Font("SansSerif", Font.BOLD, 15));
+        lblStatusBadge.setPreferredSize(new Dimension(280, 45));
+        lblStatusBadge.setBorder(BorderFactory.createLineBorder(Color.DARK_GRAY));
+
+        topPanel.add(btnRunAudit);
+        topPanel.add(btnExportArchive);
+        topPanel.add(lblStatusBadge);
+
+        // Zone de rapport détaillé
+        txtReport = new JTextArea();
+        txtReport.setEditable(false);
+        txtReport.setFont(new Font("Monospaced", Font.PLAIN, 13));
+        txtReport.setMargin(new Insets(10, 10, 10, 10));
+        JScrollPane scrollPane = new JScrollPane(txtReport);
 
         add(topPanel, BorderLayout.NORTH);
-        add(new JScrollPane(m_txtLog), BorderLayout.CENTER);
+        add(scrollPane, BorderLayout.CENTER);
     }
 
-    private FiscalSigner getSigner() {
-        String key = System.getenv("OPENBRAVO_FISCAL_KEY");
-        return new FiscalSigner(key, "V1");
+    private void executeAudit() {
+        btnRunAudit.setEnabled(false);
+        txtReport.setText("Vérification de l'intégrité cryptographique en cours...\n");
+
+        SwingWorker<FiscalSigner.AuditResult, Void> worker = new SwingWorker<FiscalSigner.AuditResult, Void>() {
+            @Override
+            protected FiscalSigner.AuditResult doInBackground() throws Exception {
+                Connection conn = m_Session.getConnection();
+                return FiscalSigner.verifyFiscalChain(conn);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    FiscalSigner.AuditResult res = get();
+                    if (res.valid) {
+                        lblStatusBadge.setText("AUDIT VALIDE (OK)");
+                        lblStatusBadge.setBackground(new Color(34, 139, 34));
+                        lblStatusBadge.setForeground(Color.WHITE);
+                        txtReport.append("[SUCCÈS] " + res.message + "\n");
+                        txtReport.append("Toutes les lignes, taxes, paiements et signatures chaînées sont intègres.\n");
+                    } else {
+                        lblStatusBadge.setText("ALERTE : DONNÉES ALTÉRÉES");
+                        lblStatusBadge.setBackground(new Color(178, 34, 34));
+                        lblStatusBadge.setForeground(Color.WHITE);
+                        txtReport.append("[ÉCHEC CRITIQUE] " + res.message + "\n");
+                    }
+                } catch (Exception ex) {
+                    lblStatusBadge.setText("ERREUR SYSTÈME");
+                    lblStatusBadge.setBackground(Color.ORANGE);
+                    txtReport.append("[ERREUR] " + ex.getMessage() + "\n");
+                } finally {
+                    btnRunAudit.setEnabled(true);
+                }
+            }
+        };
+        worker.execute();
     }
 
-    private void runIntegrityCheck() {
-        try {
-            Connection conn = m_App.getSession().getConnection();
-            FiscalSigner signer = getSigner();
-            FiscalSigner.AuditResult res = signer.verifyFullChain(conn);
-
-            m_txtLog.append("=== AUDIT D'INTÉGRITÉ FISCALE ===\n");
-            m_txtLog.append("Statut : " + (res.valid() ? "VALIDE (OK)" : "CORROMPU (ALERTE)") + "\n");
-            m_txtLog.append("Détail : " + res.message() + "\n\n");
-
-            String userId = m_App.getAppUserView().getUser().getId();
-            m_dlSales.logJetEvent(conn, "FISCAL_AUDIT_CHECK", userId, res.message());
-        } catch (Exception ex) {
-            new MessageInf(MessageInf.SGN_DANGER, "Erreur lors de l'audit fiscal", ex).show(this);
-        }
-    }
-
-    private void runFiscalArchive() {
+    private void executeArchive() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Choisir le dossier de destination de l'archive fiscale");
+        chooser.setDialogTitle("Sélectionner le répertoire d'export de l'archive fiscale");
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
 
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
             File targetDir = chooser.getSelectedFile();
+            btnExportArchive.setEnabled(false);
+
             try {
-                Connection conn = m_App.getSession().getConnection();
-                FiscalSigner signer = getSigner();
-                FiscalArchiver archiver = new FiscalArchiver(signer);
+                Connection conn = m_Session.getConnection();
 
-                // Exporte tout l'historique jusqu'à maintenant (adaptable avec des sélecteurs de dates)
-                Timestamp start = Timestamp.from(Instant.now().minus(3650, ChronoUnit.DAYS));
-                Timestamp end = Timestamp.from(Instant.now());
+                // Période par défaut : depuis l'an 2000 jusqu'à maintenant (ou filtrable)
+                Calendar cal = Calendar.getInstance();
+                cal.set(2000, Calendar.JANUARY, 1, 0, 0, 0);
+                Date startDate = cal.getTime();
+                Date endDate = new Date();
 
-                File xmlFile = archiver.exportFiscalArchive(conn, targetDir, start, end);
+                String userId = (m_App.getAppUserView() != null)
+                        ? m_App.getAppUserView().getUser().getId()
+                        : "ADMIN";
+                String hostName = m_App.getProperties().getHost();
 
-                String msg = "Archive générée : " + xmlFile.getAbsolutePath() + " (+ .sha256)";
-                m_txtLog.append("=== EXPORT ARCHIVE FISCALE ===\n" + msg + "\n\n");
+                FiscalArchiver.ArchiveResult result = FiscalArchiver.exportFiscalArchive(
+                        conn, targetDir, startDate, endDate, userId, hostName);
 
-                String userId = m_App.getAppUserView().getUser().getId();
-                m_dlSales.logJetEvent(conn, "FISCAL_ARCHIVE_EXPORT", userId, msg);
+                txtReport.append("\n--- EXPORT ARCHIVE FISCALE TERMINÉ ---\n");
+                txtReport.append("Fichier CSV  : " + result.archiveFile.getAbsolutePath() + "\n");
+                txtReport.append("Fichier Sceau: " + result.sealFile.getAbsolutePath() + "\n");
+                txtReport.append("Enregistrements : " + result.recordCount + "\n");
+                txtReport.append("Empreinte SHA-256 : " + result.sha256 + "\n");
+                txtReport.append("Événement ARCHIVE inscrit dans JET_EVENTS.\n");
+
             } catch (Exception ex) {
-                new MessageInf(MessageInf.SGN_DANGER, "Échec de l'export de l'archive fiscale", ex).show(this);
+                JOptionPane.showMessageDialog(this,
+                        "Erreur lors de l'archivage : " + ex.getMessage(),
+                        "Erreur Archive", JOptionPane.ERROR_MESSAGE);
+            } finally {
+                btnExportArchive.setEnabled(true);
             }
         }
     }
-
-    @Override
-    public Object getBean() { return this; }
-
-    @Override
-    public String getTitle() { return "Archivage & Audit Fiscal"; }
-
-    @Override
-    public void activate() throws BasicException {
-        m_txtLog.setText("Prêt pour le contrôle d'intégrité ou l'archivage fiscal.\n\n");
-    }
-
-    @Override
-    public boolean deactivate() { return true; }
-
-    @Override
-    public JComponent getComponent() { return this; }
 }

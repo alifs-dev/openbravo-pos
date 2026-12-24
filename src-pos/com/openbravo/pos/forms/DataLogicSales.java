@@ -50,9 +50,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetAddress;
 
-import com.openbravo.pos.util.FiscalSigner;
-import java.math.BigDecimal;
-import java.net.InetAddress;
 import java.sql.*;
 
 /**
@@ -477,14 +474,11 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
                     // Détermine s'il s'agit d'une vente normale ou d'un avoir/remboursement
                     String docType = (ticket.getTicketType() == TicketInfo.RECEIPT_REFUND) ? "CREDIT_NOTE" : "TICKET";
-                    
 
-                    String signature = signer.signAndInsert(
+                    String signature = signer.signAndInsertTicket(
                             conn,
                             docType,
-                            ticket.getId(),
-                            new Timestamp(ticket.getDate().getTime()),
-                            BigDecimal.valueOf(ticket.getTotal()));
+                            ticket.getId());
 
                     ticket.setFiscalSignature(signature);
 
@@ -496,7 +490,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                             userId,
                             "ID=" + ticket.getId() + " | NUM=" + ticket.getTicketId() + " | TTC=" + ticket.getTotal()
                                     + " | SIG=" + signature.substring(0, 12));
-                } catch (SQLException e) {
+                } catch (Exception e) {
                     throw new BasicException("Échec du scellement fiscal du ticket : transaction annulée.", e);
                 }
                 return null;
@@ -505,111 +499,118 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         t.execute();
     }
 
-    // public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
+    // public final void deleteTicket(final TicketInfo ticket, final String
+    // location) throws BasicException {
 
-    //     Transaction t = new Transaction(s) {
-    //         public Object transact() throws BasicException {
+    // Transaction t = new Transaction(s) {
+    // public Object transact() throws BasicException {
 
-    //             // update the inventory
-    //             Date d = new Date();
-    //             for (int i = 0; i < ticket.getLinesCount(); i++) {
-    //                 if (ticket.getLine(i).getProductID() != null) {
-    //                     // Hay que actualizar el stock si el hay producto
-    //                     getStockDiaryInsert().exec(new Object[] {
-    //                             UUID.randomUUID().toString(),
-    //                             d,
-    //                             ticket.getLine(i).getMultiply() >= 0.0
-    //                                     ? MovementReason.IN_REFUND.getKey()
-    //                                     : MovementReason.OUT_SALE.getKey(),
-    //                             location,
-    //                             ticket.getLine(i).getProductID(),
-    //                             ticket.getLine(i).getProductAttSetInstId(),
-    //                             Double.valueOf(ticket.getLine(i).getMultiply()),
-    //                             Double.valueOf(ticket.getLine(i).getPrice())
-    //                     });
-    //                 }
-    //             }
+    // // update the inventory
+    // Date d = new Date();
+    // for (int i = 0; i < ticket.getLinesCount(); i++) {
+    // if (ticket.getLine(i).getProductID() != null) {
+    // // Hay que actualizar el stock si el hay producto
+    // getStockDiaryInsert().exec(new Object[] {
+    // UUID.randomUUID().toString(),
+    // d,
+    // ticket.getLine(i).getMultiply() >= 0.0
+    // ? MovementReason.IN_REFUND.getKey()
+    // : MovementReason.OUT_SALE.getKey(),
+    // location,
+    // ticket.getLine(i).getProductID(),
+    // ticket.getLine(i).getProductAttSetInstId(),
+    // Double.valueOf(ticket.getLine(i).getMultiply()),
+    // Double.valueOf(ticket.getLine(i).getPrice())
+    // });
+    // }
+    // }
 
-    //             // update customer debts
-    //             for (PaymentInfo p : ticket.getPayments()) {
-    //                 if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
+    // // update customer debts
+    // for (PaymentInfo p : ticket.getPayments()) {
+    // if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
 
-    //                     // udate customer fields...
-    //                     ticket.getCustomer().updateCurDebt(-p.getTotal(), ticket.getDate());
+    // // udate customer fields...
+    // ticket.getCustomer().updateCurDebt(-p.getTotal(), ticket.getDate());
 
-    //                     // save customer fields...
-    //                     getDebtUpdate().exec(new DataParams() {
-    //                         public void writeValues() throws BasicException {
-    //                             setDouble(1, ticket.getCustomer().getCurdebt());
-    //                             setTimestamp(2, ticket.getCustomer().getCurdate());
-    //                             setString(3, ticket.getCustomer().getId());
-    //                         }
-    //                     });
-    //                 }
-    //             }
+    // // save customer fields...
+    // getDebtUpdate().exec(new DataParams() {
+    // public void writeValues() throws BasicException {
+    // setDouble(1, ticket.getCustomer().getCurdebt());
+    // setTimestamp(2, ticket.getCustomer().getCurdate());
+    // setString(3, ticket.getCustomer().getId());
+    // }
+    // });
+    // }
+    // }
 
-    //             // and delete the receipt
-    //             new StaticSentence(s, "DELETE FROM TAXLINES WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
-    //                     .exec(ticket.getId());
-    //             new StaticSentence(s, "DELETE FROM PAYMENTS WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
-    //                     .exec(ticket.getId());
-    //             new StaticSentence(s, "DELETE FROM TICKETLINES WHERE TICKET = ?", SerializerWriteString.INSTANCE)
-    //                     .exec(ticket.getId());
-    //             new StaticSentence(s, "DELETE FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE)
-    //                     .exec(ticket.getId());
-    //             new StaticSentence(s, "DELETE FROM RECEIPTS WHERE ID = ?", SerializerWriteString.INSTANCE)
-    //                     .exec(ticket.getId());
-    //             return null;
-    //         }
-    //     };
-    //     t.execute();
+    // // and delete the receipt
+    // new StaticSentence(s, "DELETE FROM TAXLINES WHERE RECEIPT = ?",
+    // SerializerWriteString.INSTANCE)
+    // .exec(ticket.getId());
+    // new StaticSentence(s, "DELETE FROM PAYMENTS WHERE RECEIPT = ?",
+    // SerializerWriteString.INSTANCE)
+    // .exec(ticket.getId());
+    // new StaticSentence(s, "DELETE FROM TICKETLINES WHERE TICKET = ?",
+    // SerializerWriteString.INSTANCE)
+    // .exec(ticket.getId());
+    // new StaticSentence(s, "DELETE FROM TICKETS WHERE ID = ?",
+    // SerializerWriteString.INSTANCE)
+    // .exec(ticket.getId());
+    // new StaticSentence(s, "DELETE FROM RECEIPTS WHERE ID = ?",
+    // SerializerWriteString.INSTANCE)
+    // .exec(ticket.getId());
+    // return null;
+    // }
+    // };
+    // t.execute();
     // }
 
     // Norme
     public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
-    Transaction<Void> t = new Transaction<Void>(s) {
-        @Override
-        public Void transact() throws BasicException {
-            // 1. copyTicket() génère déjà automatiquement un nouvel UUID pour m_sId
-            TicketInfo creditNote = ticket.copyTicket();
-            creditNote.setTicketType(TicketInfo.RECEIPT_REFUND);
-            creditNote.setTicketId(getNextTicketRefundIndex());
-            creditNote.setDate(new java.util.Date());
-            creditNote.setActiveCash(ticket.getActiveCash());
+        Transaction<Void> t = new Transaction<Void>(s) {
+            @Override
+            public Void transact() throws BasicException {
+                // 1. copyTicket() génère déjà automatiquement un nouvel UUID pour m_sId
+                TicketInfo creditNote = ticket.copyTicket();
+                creditNote.setTicketType(TicketInfo.RECEIPT_REFUND);
+                creditNote.setTicketId(getNextTicketRefundIndex());
+                creditNote.setDate(new java.util.Date());
+                creditNote.setActiveCash(ticket.getActiveCash());
 
-            // 2. Inversion des quantités sur chaque ligne
-            for (TicketLineInfo line : creditNote.getLines()) {
-                line.setMultiply(-Math.abs(line.getMultiply()));
+                // 2. Inversion des quantités sur chaque ligne
+                for (TicketLineInfo line : creditNote.getLines()) {
+                    line.setMultiply(-Math.abs(line.getMultiply()));
+                }
+
+                // 3. Création des paiements négatifs (PaymentInfo est immuable dans Openbravo
+                // 2.30.2)
+                java.util.List<PaymentInfo> refundPayments = new java.util.ArrayList<>();
+                for (PaymentInfo payment : ticket.getPayments()) {
+                    refundPayments.add(new PaymentInfoTicket(-Math.abs(payment.getTotal()), payment.getName()));
+                }
+                creditNote.setPayments(refundPayments);
+
+                // 4. Sauvegarde et scellement cryptographique de l'avoir via saveTicket
+                saveTicket(creditNote, location);
+
+                // 5. Trace explicite de l'annulation dans le Journal d'Événements Techniques
+                try {
+                    String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
+                    logJetEvent(
+                            s.getConnection(),
+                            "TICKET_VOID_BY_CREDIT_NOTE",
+                            userId,
+                            "Annulation du ticket d'origine ID=" + ticket.getId() + " par avoir ID="
+                                    + creditNote.getId());
+                } catch (SQLException e) {
+                    throw new BasicException("Erreur lors de la journalisation JET de l'avoir.", e);
+                }
+
+                return null;
             }
-
-            // 3. Création des paiements négatifs (PaymentInfo est immuable dans Openbravo 2.30.2)
-            java.util.List<PaymentInfo> refundPayments = new java.util.ArrayList<>();
-            for (PaymentInfo payment : ticket.getPayments()) {
-                refundPayments.add(new PaymentInfoTicket(-Math.abs(payment.getTotal()), payment.getName()));
-            }
-            creditNote.setPayments(refundPayments);
-
-            // 4. Sauvegarde et scellement cryptographique de l'avoir via saveTicket
-            saveTicket(creditNote, location);
-
-            // 5. Trace explicite de l'annulation dans le Journal d'Événements Techniques
-            try {
-                String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
-                logJetEvent(
-                        s.getConnection(),
-                        "TICKET_VOID_BY_CREDIT_NOTE",
-                        userId,
-                        "Annulation du ticket d'origine ID=" + ticket.getId() + " par avoir ID=" + creditNote.getId()
-                );
-            } catch (SQLException e) {
-                throw new BasicException("Erreur lors de la journalisation JET de l'avoir.", e);
-            }
-
-            return null;
-        }
-    };
-    t.execute();
-}
+        };
+        t.execute();
+    }
 
     public final Integer getNextTicketIndex() throws BasicException {
         return (Integer) s.DB.getSequenceSentence(s, "TICKETSNUM").find();
@@ -872,13 +873,30 @@ public class DataLogicSales extends BeanFactoryDataSingle {
     }
 
     // Norme
+    // Norme : Sélection dynamique de la clé active selon la version configurée
     private FiscalSigner getFiscalSigner() {
-        String fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY");
+        String activeVersion = System.getenv("OPENBRAVO_FISCAL_KEY_VERSION");
+        if (activeVersion == null || activeVersion.isBlank()) {
+            activeVersion = "V1";
+        } else {
+            activeVersion = activeVersion.trim().toUpperCase();
+        }
+
+        // 1. Chercher la clé dédiée à la version active (ex: OPENBRAVO_FISCAL_KEY_V2)
+        String fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY_" + activeVersion);
+
+        // 2. Rétrocompatibilité pour V1 si OPENBRAVO_FISCAL_KEY_V1 n'est pas définie
+        if ((fiscalKey == null || fiscalKey.isBlank()) && "V1".equals(activeVersion)) {
+            fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY");
+        }
+
         if (fiscalKey == null || fiscalKey.isBlank()) {
             throw new IllegalStateException(
-                    "Variable d'environnement OPENBRAVO_FISCAL_KEY manquante : encaissement bloqué par sécurité fiscale.");
+                    "Clé fiscale manquante pour la version '" + activeVersion +
+                            "' (définissez OPENBRAVO_FISCAL_KEY_" + activeVersion + " ou OPENBRAVO_FISCAL_KEY).");
         }
-        return new FiscalSigner(fiscalKey, "V1");
+
+        return new FiscalSigner(fiscalKey, activeVersion);
     }
 
     /**
