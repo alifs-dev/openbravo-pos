@@ -6,3 +6,4 @@ backup
 config/*.properties
 config/*-database
 !config/openbravopos.properties.example
+.env
