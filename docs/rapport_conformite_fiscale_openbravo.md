@@ -27,16 +27,25 @@
 Configurez les variables suivantes dans votre système ou dans la configuration *Run* de votre IDE (redémarrez l'IDE après modification) :
 
 ```bash
-OPENBRAVO_FISCAL_KEY_V1="votre_cle_secrete_tres_longue_et_aleatoire"
-APP_NAME="Openbravo POS - Fork alifs-dev"
-APP_ID="openbravopos-alifs-dev"
+APP_NAME="Openbravo POS"
+APP_ID="alifs-dev"
 APP_VERSION="1.0"
+
+# openssl rand -hex 32 pour générer la clef OPENBRAVO_FISCAL_KEY
+OPENBRAVO_FISCAL_KEY_V1="votre_cle_secrete_tres_longue_et_aleatoire_v1"
+OPENBRAVO_FISCAL_KEY_V2="votre_cle_secrete_tres_longue_et_aleatoire_v2"
+
+DATABASE_URL="jdbc:postgresql://localhost:5432/database_name"
+DATABASE_DRIVER_LIB="./lib/postgresql-42.7.15.jar"
+DATABASE_DRIVER="org.postgresql.Driver"
+DATABASE_USER="database_user"
+DATABASE_PASSWORD="mot_de_passe"
 ```
 
 *(Pour une future rotation de clé, ajoutez simplement `OPENBRAVO_FISCAL_KEY_V2="..."` sans supprimer `V1`).*
 
 #### 1.2. Script SQL d'initialisation (`PostgreSQL-create.sql`)
-* **Règle Openbravo :** Supprimez tout commentaire contenant un point-virgule (`;`) à la fin du fichier (comme la ligne `-- REVOKE ...;`) car le parseur interne d'Openbravo échoue sur les commentaires terminés par `;`.
+
 * Assurez-vous de partir d'une base vierge (`DROP DATABASE` / `CREATE DATABASE`).
 
 #### 1.3. Triggers PostgreSQL d'inaltérabilité
@@ -169,3 +178,60 @@ CREATE TRIGGER trg_immutable_closedcash BEFORE UPDATE OR DELETE ON CLOSEDCASH FO
 2. **Test d'inaltérabilité SQL :** Exécuter `UPDATE TICKETLINES SET PRICE = 0;` dans pgAdmin -> vérifier que PostgreSQL rejette la requête via le trigger `trg_immutable_ticketlines`.
 3. **Test de détection de fraude (Audit) :** Désactiver temporairement le trigger (`ALTER TABLE TICKETLINES DISABLE TRIGGER trg_immutable_ticketlines;`), modifier un prix, lancer l'audit dans `JPanelFiscalAudit` -> vérifier que le badge passe au **rouge** avec l'écart exact, puis réactiver le trigger (`ENABLE TRIGGER`) et purger la base de test avant la mise en service réelle.
 4. **Hygiène Git :** Exécuter `git rm --cached config/*.properties` pour retirer les fichiers de configuration locaux déjà suivis avant de commiter.
+
+---
+
+## 4. Annexe : Script SQL de Purge des Données de Test (Avant Mise en Production)
+
+> **Important :** Exécutez ce script une seule fois dans **pgAdmin** ou **`psql`** juste avant la mise en service réelle afin de vider les données de test tout en conservant vos produits, taxes, utilisateurs, rôles et modèles d'impression. Ne conservez jamais ce script sur le poste de caisse en production.
+
+```sql
+BEGIN;
+
+-- 1. Désactiver temporairement les triggers d'inaltérabilité sur les tables fiscales
+ALTER TABLE FISCAL_SIGNATURES DISABLE TRIGGER trg_immutable_fiscal_signatures;
+ALTER TABLE JET_EVENTS DISABLE TRIGGER trg_immutable_jet_events;
+ALTER TABLE TAXLINES DISABLE TRIGGER trg_immutable_taxlines;
+ALTER TABLE PAYMENTS DISABLE TRIGGER trg_immutable_payments;
+ALTER TABLE TICKETLINES DISABLE TRIGGER trg_immutable_ticketlines;
+ALTER TABLE TICKETS DISABLE TRIGGER trg_immutable_tickets;
+ALTER TABLE RECEIPTS DISABLE TRIGGER trg_immutable_receipts;
+ALTER TABLE CLOSEDCASH DISABLE TRIGGER trg_immutable_closedcash;
+
+-- 2. Vider toutes les données transactionnelles et réinitialiser les ID auto-incrémentés (SERIAL)
+TRUNCATE TABLE 
+    FISCAL_SIGNATURES,
+    JET_EVENTS,
+    TAXLINES,
+    PAYMENTS,
+    TICKETLINES,
+    TICKETS,
+    RECEIPTS,
+    CLOSEDCASH,
+    SHAREDTICKETS,
+    STOCKDIARY
+RESTART IDENTITY CASCADE;
+
+-- 3. Réinitialiser les séquences de numérotation des tickets à 1
+ALTER SEQUENCE TICKETSNUM RESTART WITH 1;
+ALTER SEQUENCE TICKETSNUM_REFUND RESTART WITH 1;
+ALTER SEQUENCE TICKETSNUM_PAYMENT RESTART WITH 1;
+
+-- 4. Remettre à zéro les soldes clients et stocks courants si des tests ont été faits (optionnel)
+UPDATE CUSTOMERS SET CURDEBT = 0, CURDATE = NULL;
+UPDATE STOCKCURRENT SET UNITS = 0;
+
+-- 5. Réactiver immédiatement tous les triggers d'inaltérabilité
+ALTER TABLE FISCAL_SIGNATURES ENABLE TRIGGER trg_immutable_fiscal_signatures;
+ALTER TABLE JET_EVENTS ENABLE TRIGGER trg_immutable_jet_events;
+ALTER TABLE TAXLINES ENABLE TRIGGER trg_immutable_taxlines;
+ALTER TABLE PAYMENTS ENABLE TRIGGER trg_immutable_payments;
+ALTER TABLE TICKETLINES ENABLE TRIGGER trg_immutable_ticketlines;
+ALTER TABLE TICKETS ENABLE TRIGGER trg_immutable_tickets;
+ALTER TABLE RECEIPTS ENABLE TRIGGER trg_immutable_receipts;
+ALTER TABLE CLOSEDCASH ENABLE TRIGGER trg_immutable_closedcash;
+
+COMMIT;
+```
+
+**Après exécution :** Redémarrez Openbravo POS pour ouvrir automatiquement une session de caisse vierge N° 1 et amorcer la chaîne fiscale sur `GENESIS_HASH`.
