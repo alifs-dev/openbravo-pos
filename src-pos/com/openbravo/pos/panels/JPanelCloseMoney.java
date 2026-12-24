@@ -44,7 +44,7 @@ import com.openbravo.pos.scripting.ScriptFactory;
 import com.openbravo.pos.forms.DataLogicSystem;
 import com.openbravo.pos.printer.TicketParser;
 import com.openbravo.pos.printer.TicketPrinterException;
-
+import com.openbravo.pos.util.FiscalSigner;
 /**
  *
  * @author adrianromero
@@ -557,22 +557,22 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
                             .exec(new Object[] { dNow, m_App.getProperties().getHost(), m_App.getActiveCashIndex() });
                 }
 
-                // À intégrer dans m_jCloseCashActionPerformed de JPanelCloseMoney.java
+                // Scellement fiscal de la clôture Z (norme ISCA / BOI-TVA-DECLA-30-10-30)
                 java.sql.Connection conn = m_App.getSession().getConnection();
-                String fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY");
-                com.openbravo.pos.util.FiscalSigner signer = new com.openbravo.pos.util.FiscalSigner(fiscalKey, "V1");
+                FiscalSigner signer = FiscalSigner.getActiveSigner();
 
                 java.sql.Timestamp closeTimestamp = new java.sql.Timestamp(dNow.getTime());
                 java.math.BigDecimal periodTotalTtc = java.math.BigDecimal.valueOf(m_PaymentsToClose.getTotal());
 
-                // 1. Scellement de la clôture journalière (Z_DAY)
-                String zSignature = signer.signAndInsert(
+                // Scellement de la clôture journalière (Z_DAY)
+                String zSignature = signer.signAndInsertClosure(
                         conn,
                         "Z_DAY",
-                        m_App.getActiveCashIndex(),
+                        closedCashId,
                         closeTimestamp,
                         periodTotalTtc);
-
+                
+               
                 // Récupération du Grand Total perpétuel scellé pour la clôture Z en cours
                 java.math.BigDecimal grandTotal = java.math.BigDecimal.ZERO;
                 try (java.sql.PreparedStatement psGt = conn.prepareStatement(
@@ -584,27 +584,19 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
                         }
                     }
                 }
-                m_PaymentsToClose.setFiscalClosureData(grandTotal, zSignature);
-                
-                // 2. Vérification si fin de mois ou fin d'année pour déclencher Z_MONTH /
-                // Z_YEAR
-                java.time.LocalDate today = closeTimestamp.toLocalDateTime().toLocalDate();
-                if (today.equals(today.withDayOfMonth(today.lengthOfMonth()))) {
-                    signer.signAndInsert(conn, "Z_MONTH", today.getYear() + "-" + today.getMonthValue(), closeTimestamp,
-                            periodTotalTtc);
-                }
-                if (today.getMonthValue() == 12 && today.getDayOfMonth() == 31) {
-                    signer.signAndInsert(conn, "Z_YEAR", String.valueOf(today.getYear()), closeTimestamp,
-                            periodTotalTtc);
-                }
 
-                // 3. Enregistrement dans le Journal d'Événements Techniques (JET)
+                m_PaymentsToClose.setFiscalClosureData(grandTotal, zSignature);
+
+                // Génération automatique des clôtures Z_MONTH et Z_YEAR manquantes si changement de période
+                signer.checkAndGeneratePeriodicClosures(conn, closeTimestamp);
+
+                // Enregistrement dans le Journal d'Événements Techniques (JET)
                 String userId = m_App.getAppUserView().getUser().getId();
                 m_dlSales.logJetEvent(
                         conn,
                         "CLOSE_Z_DAY",
                         userId,
-                        "Clôture caisse ID=" + m_App.getActiveCashIndex() + " | Total période=" + periodTotalTtc
+                        "Clôture caisse ID=" + closedCashId + " | Total période=" + periodTotalTtc
                                 + " | SIG=" + zSignature.substring(0, 12));
 
             } catch (Exception e) {

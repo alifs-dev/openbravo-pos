@@ -28,6 +28,9 @@
         <line>
             <text align="center" length="20">Thank you.</text>
         </line>
+        <line>
+            <text align="center" length="20">*** DUPLICATA ***</text>
+        </line>        
     </display>
     #foreach ($paymentline in $ticket.payments)      
      #if ($paymentline.name == "cash")

@@ -29,6 +29,7 @@ import com.openbravo.format.Formats;
 import com.openbravo.basic.BasicException;
 import com.openbravo.data.loader.LocalRes;
 import com.openbravo.pos.customers.CustomerInfoExt;
+import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.payment.PaymentInfoMagcard;
 import com.openbravo.pos.util.StringUtils;
 
@@ -59,7 +60,8 @@ public class TicketInfo implements SerializableRead, Externalizable {
     private List<TicketTaxInfo> taxes;
     private String m_sResponse;
 
-    private String fiscalSignature = "";
+    private String fiscalSignature;
+    private String fiscalKeyVersion;
 
     /** Creates new TicketModel */
     public TicketInfo() {
@@ -470,7 +472,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public String getFiscalSignature() {
-        return this.fiscalSignature;
+        return this.fiscalSignature != null ? this.fiscalSignature : "";
     }
 
     /**
@@ -482,5 +484,35 @@ public class TicketInfo implements SerializableRead, Externalizable {
             return "NON SCELLE";
         }
         return fiscalSignature.substring(0, 12).toUpperCase();
+    }
+
+    public void setFiscalKeyVersion(String fiscalKeyVersion) {
+        this.fiscalKeyVersion = fiscalKeyVersion;
+    }
+
+    public String getFiscalKeyVersion() {
+        return this.fiscalKeyVersion != null ? this.fiscalKeyVersion : "V1";
+    }
+
+    /**
+     * Retourne un extrait lisible de la signature (ex: 16 premiers caractères) pour le ticket client
+     */
+    public String printFiscalSignatureShort() {
+        if (this.fiscalSignature == null || this.fiscalSignature.length() < 16) {
+            return "";
+        }
+        return this.fiscalSignature.substring(0, 16).toUpperCase();
+    }
+
+    public String getAppName() {
+        return AppLocal.APP_NAME;
+    }
+
+    public String getAppVersion() {
+        return AppLocal.APP_VERSION;
+    }
+
+    public String printFiscalHeaderInfo() {
+        return getFiscalKeyVersion() + " - " + AppLocal.APP_NAME + " " + AppLocal.APP_VERSION;
     }
 }

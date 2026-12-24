@@ -481,7 +481,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
                             ticket.getId());
 
                     ticket.setFiscalSignature(signature);
-
+                    ticket.setFiscalKeyVersion(signer.getKeyVersion());
+                    
                     String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
 
                     logJetEvent(
@@ -872,31 +873,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         }
     }
 
-    // Norme
     // Norme : Sélection dynamique de la clé active selon la version configurée
     private FiscalSigner getFiscalSigner() {
-        String activeVersion = System.getenv("OPENBRAVO_FISCAL_KEY_VERSION");
-        if (activeVersion == null || activeVersion.isBlank()) {
-            activeVersion = "V1";
-        } else {
-            activeVersion = activeVersion.trim().toUpperCase();
-        }
-
-        // 1. Chercher la clé dédiée à la version active (ex: OPENBRAVO_FISCAL_KEY_V2)
-        String fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY_" + activeVersion);
-
-        // 2. Rétrocompatibilité pour V1 si OPENBRAVO_FISCAL_KEY_V1 n'est pas définie
-        if ((fiscalKey == null || fiscalKey.isBlank()) && "V1".equals(activeVersion)) {
-            fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY");
-        }
-
-        if (fiscalKey == null || fiscalKey.isBlank()) {
-            throw new IllegalStateException(
-                    "Clé fiscale manquante pour la version '" + activeVersion +
-                            "' (définissez OPENBRAVO_FISCAL_KEY_" + activeVersion + " ou OPENBRAVO_FISCAL_KEY).");
-        }
-
-        return new FiscalSigner(fiscalKey, activeVersion);
+        return FiscalSigner.getActiveSigner();
     }
 
     /**

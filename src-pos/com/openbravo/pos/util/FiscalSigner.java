@@ -6,18 +6,27 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.text.SimpleDateFormat;
 import java.util.Locale;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public class FiscalSigner {
 
     private static final String GENESIS_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
+    private static final String ENV_PREFIX = "OPENBRAVO_FISCAL_KEY_V";
+
     private final String secretKey;
     private final String keyVersion;
 
     public FiscalSigner(String secretKey, String keyVersion) {
+        if (secretKey == null || secretKey.isBlank()) {
+            throw new IllegalArgumentException("La clé secrète fiscale ne peut pas être vide.");
+        }
+        if (keyVersion == null || !keyVersion.matches("^V\\d+$")) {
+            throw new IllegalArgumentException("Format de version invalide (attendu V1, V2, ...) : " + keyVersion);
+        }
         this.secretKey = secretKey;
-        this.keyVersion = (keyVersion != null && !keyVersion.isBlank()) ? keyVersion : "V1";
+        this.keyVersion = keyVersion;
     }
 
     public String getGenesisHash() {
@@ -25,28 +34,118 @@ public class FiscalSigner {
     }
 
     /**
-     * Récupère dynamiquement la clé secrète correspondant à la version stockée en
-     * base (ex: V1 -> OPENBRAVO_FISCAL_KEY_V1)
+     * Détecte automatiquement la version la plus élevée parmi les variables
+     * OPENBRAVO_FISCAL_KEY_Vx
+     */
+    public static FiscalSigner getActiveSigner() {
+        int maxVersion = -1;
+        String activeSecret = null;
+
+        for (Map.Entry<String, String> entry : System.getenv().entrySet()) {
+            String envName = entry.getKey();
+            if (envName.startsWith(ENV_PREFIX)) {
+                String numPart = envName.substring(ENV_PREFIX.length());
+                if (numPart.matches("\\d+") && entry.getValue() != null && !entry.getValue().isBlank()) {
+                    int verNum = Integer.parseInt(numPart);
+                    if (verNum > maxVersion) {
+                        maxVersion = verNum;
+                        activeSecret = entry.getValue().trim();
+                    }
+                }
+            }
+        }
+
+        if (maxVersion == -1 || activeSecret == null) {
+            throw new IllegalStateException(
+                    "Aucune clé fiscale trouvée dans l'environnement (attendu : OPENBRAVO_FISCAL_KEY_V1, V2, ...).");
+        }
+
+        return new FiscalSigner(activeSecret, "V" + maxVersion);
+    }
+
+    /**
+     * Signe et insère une clôture périodique (Z_DAY, Z_MONTH, Z_YEAR).
+     * Note : Une clôture Z scelle le total de la période et conserve le
+     * GRAND_TOTAL_TTC perpétuel sans le doubler.
+     */
+    public String signAndInsertClosure(Connection conn, String docType, String docId,
+            Timestamp docDate, BigDecimal periodTotalTtc) throws Exception {
+
+        // 0. AUDIT PRÉALABLE OBLIGATOIRE : Interdire toute clôture si la chaîne est corrompue
+        AuditResult preCheck = verifyFiscalChain(conn);
+        if (!preCheck.valid) {
+            // Extraire uniquement la cause de l'échec sans tout le journal des lignes "OK"
+            String errorSummary = preCheck.message;
+            int failIdx = errorSummary.indexOf("[ÉCHEC");
+            if (failIdx == -1) {
+                failIdx = errorSummary.indexOf("[ERREUR");
+            }
+            if (failIdx != -1) {
+                errorSummary = errorSummary.substring(failIdx);
+            }
+            throw new IllegalStateException(
+                    "Clôture impossible : la chaîne fiscale présente une anomalie d'intégrité.\n\n" + errorSummary);
+        }
+        
+        String prevHash = GENESIS_HASH;
+        BigDecimal currentGrandTotal = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+
+        String lastSigSql = "SELECT CURR_HASH, GRAND_TOTAL_TTC FROM FISCAL_SIGNATURES ORDER BY ID DESC LIMIT 1 FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(lastSigSql);
+                ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                prevHash = rs.getString("CURR_HASH");
+                currentGrandTotal = rs.getBigDecimal("GRAND_TOTAL_TTC").setScale(4, RoundingMode.HALF_UP);
+            }
+        }
+
+        BigDecimal cleanPeriodTotal = (periodTotalTtc != null ? periodTotalTtc : BigDecimal.ZERO)
+                .setScale(4, RoundingMode.HALF_UP);
+
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
+        String payload = docType + "|" + docId + "|" + sdf.format(docDate) + "|" +
+                formatDec(cleanPeriodTotal) + "|" + formatDec(currentGrandTotal) + "|" + prevHash;
+        String currHash = hmacSha256(payload);
+
+        String insertSql = "INSERT INTO FISCAL_SIGNATURES " +
+                "(DOC_TYPE, DOC_ID, DOC_DATE, TOTAL_TTC, GRAND_TOTAL_TTC, PREV_HASH, CURR_HASH, KEY_VERSION) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+            ps.setString(1, docType);
+            ps.setString(2, docId);
+            ps.setTimestamp(3, docDate);
+            ps.setBigDecimal(4, cleanPeriodTotal);
+            ps.setBigDecimal(5, currentGrandTotal);
+            ps.setString(6, prevHash);
+            ps.setString(7, currHash);
+            ps.setString(8, this.keyVersion);
+            ps.executeUpdate();
+        }
+
+        return currHash;
+    }
+
+    /**
+     * Charge strictement la variable OPENBRAVO_FISCAL_KEY_Vx correspondant à la
+     * version stockée en base
      */
     private static FiscalSigner getVerifierForVersion(String keyVersion) {
-        String ver = (keyVersion != null && !keyVersion.isBlank()) ? keyVersion.trim().toUpperCase() : "V1";
-
-        // 1. Chercher d'abord une clé spécifique à la version (ex:
-        // OPENBRAVO_FISCAL_KEY_V2)
-        String key = System.getenv("OPENBRAVO_FISCAL_KEY_" + ver);
-
-        // 2. Rétrocompatibilité : si V1 et pas de _V1 défini, utiliser
-        // OPENBRAVO_FISCAL_KEY
-        if ((key == null || key.isBlank()) && "V1".equals(ver)) {
-            key = System.getenv("OPENBRAVO_FISCAL_KEY");
+        if (keyVersion == null || !keyVersion.matches("^V\\d+$")) {
+            throw new IllegalStateException("Version de clé invalide en base : " + keyVersion);
         }
 
-        if (key == null || key.isBlank()) {
-            throw new IllegalStateException("Clé fiscale introuvable pour la version '" + ver +
-                    "' (définissez OPENBRAVO_FISCAL_KEY_" + ver + " ou OPENBRAVO_FISCAL_KEY).");
+        String envName = "OPENBRAVO_FISCAL_KEY_" + keyVersion;
+        String secret = System.getenv(envName);
+
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("Variable d'environnement manquante pour l'audit : " + envName);
         }
 
-        return new FiscalSigner(key, ver);
+        return new FiscalSigner(secret.trim(), keyVersion);
+    }
+
+    public String getKeyVersion() {
+        return this.keyVersion;
     }
 
     /**
@@ -112,18 +211,11 @@ public class FiscalSigner {
     }
 
     /**
-     * Audit fiscal complet avec diagnostic ultra-verbeux pour localiser précisément
-     * toute anomalie.
+     * Audit fiscal complet avec diagnostic verbeux
      */
     public static AuditResult verifyFiscalChain(Connection conn) {
         StringBuilder traceLog = new StringBuilder();
         traceLog.append("=== DÉBUT DU DIAGNOSTIC D'AUDIT FISCAL ===\n");
-
-        String fiscalKey = System.getenv("OPENBRAVO_FISCAL_KEY");
-        if (fiscalKey == null || fiscalKey.isBlank()) {
-            return new AuditResult(false,
-                    "[ÉTAPE 0 - CONFIGURATION] Variable d'environnement OPENBRAVO_FISCAL_KEY absente ou vide.");
-        }
 
         String expectedPrevHash = GENESIS_HASH;
         BigDecimal runningGrandTotal = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
@@ -147,23 +239,23 @@ public class FiscalSigner {
                 String storedPrevHash = rs.getString("PREV_HASH");
                 String storedCurrHash = rs.getString("CURR_HASH");
                 String keyVer = rs.getString("KEY_VERSION");
+
+                FiscalSigner verifier = getVerifierForVersion(keyVer);
+
                 String ticketHumanNum = getHumanTicketNumber(conn, docId);
                 String contextHeader = String.format("[Sig ID=%d | Type=%s | Ticket N°=%s | UUID=%s | Key=%s]",
                         sigId, docType, ticketHumanNum, docId, keyVer);
-        
-                FiscalSigner verifier = getVerifierForVersion(keyVer);
 
-                // ÉTAPE 1 : Vérification du chaînage (PREV_HASH)
+                // ÉTAPE 1 : Chaînage
                 if (!expectedPrevHash.equals(storedPrevHash)) {
                     return new AuditResult(false, traceLog.toString() +
                             "\n[ÉCHEC ÉTAPE 1 - RUPTURE DE CHAÎNAGE] " + contextHeader +
-                            "\n -> PREV_HASH attendu (CURR_HASH précédent) : " + expectedPrevHash +
-                            "\n -> PREV_HASH trouvé dans FISCAL_SIGNATURES   : " + storedPrevHash +
-                            "\n -> Cause probable : Suppression d'une ligne dans FISCAL_SIGNATURES ou réécriture manuelle du hash.");
+                            "\n -> PREV_HASH attendu : " + expectedPrevHash +
+                            "\n -> PREV_HASH en base  : " + storedPrevHash);
                 }
 
                 if ("TICKET".equals(docType) || "CREDIT_NOTE".equals(docType)) {
-                    // ÉTAPE 2 : Existence du reçu et intégrité de l'horodatage
+                    // ÉTAPE 2 : Horodatage & existence
                     Timestamp actualDate = getReceiptDate(conn, docId);
                     if (actualDate == null) {
                         return new AuditResult(false, traceLog.toString() +
@@ -173,58 +265,75 @@ public class FiscalSigner {
                     if (!actualDate.equals(storedDate)) {
                         return new AuditResult(false, traceLog.toString() +
                                 "\n[ÉCHEC ÉTAPE 2 - HORODATAGE ALTÉRÉ] " + contextHeader +
-                                "\n -> Date signée (FISCAL_SIGNATURES) : " + storedDate +
-                                "\n -> Date réelle (RECEIPTS.DATENEW)  : " + actualDate);
+                                "\n -> Date signée : " + storedDate +
+                                "\n -> Date réelle : " + actualDate);
                     }
 
-                    // ÉTAPE 3 : Recalcul du Total TTC réel depuis TICKETLINES + TAXES
+                    // ÉTAPE 3 : Montant TTC depuis TICKETLINES + TAXES
                     BigDecimal actualTotalTtc = computeTicketTotalTTC(conn, docId);
                     if (actualTotalTtc.compareTo(storedTotal) != 0) {
                         BigDecimal diff = actualTotalTtc.subtract(storedTotal);
                         String linesDump = dumpTicketLinesDetail(conn, docId);
                         return new AuditResult(false, traceLog.toString() +
                                 "\n[ÉCHEC ÉTAPE 3 - MONTANT TICKET ALTÉRÉ] " + contextHeader +
-                                "\n -> Total TTC signé (FISCAL_SIGNATURES) : " + storedTotal +
-                                "\n -> Total TTC recalculé (TICKETLINES)   : " + actualTotalTtc +
-                                "\n -> Écart détecté (DIFF)                : " + diff +
-                                "\n -> Détail actuel des lignes en base    :\n" + linesDump);
+                                "\n -> Total TTC signé     : " + storedTotal +
+                                "\n -> Total TTC recalculé : " + actualTotalTtc +
+                                "\n -> Écart (DIFF)        : " + diff +
+                                "\n -> Détail des lignes   :\n" + linesDump);
                     }
 
-                    // ÉTAPE 4 : Vérification de la cohérence des règlements (PAYMENTS)
+                    // ÉTAPE 4 : Paiements
+
                     BigDecimal paidTotal = computePaymentsTotal(conn, docId);
                     if (paidTotal.compareTo(actualTotalTtc) != 0) {
                         return new AuditResult(false, traceLog.toString() +
                                 "\n[ÉCHEC ÉTAPE 4 - PAIEMENTS INCOHÉRENTS] " + contextHeader +
-                                "\n -> Total TTC des lignes (TICKETLINES) : " + actualTotalTtc +
-                                "\n -> Total encaissé (PAYMENTS)          : " + paidTotal +
-                                "\n -> Écart paiement                     : " + paidTotal.subtract(actualTotalTtc));
+                                "\n -> Total lignes    : " + actualTotalTtc +
+                                "\n -> Total paiements : " + paidTotal);
                     }
-
-                    // ÉTAPE 5 : Vérification du Grand Total perpétuel cumulé
+                    // ÉTAPE 5 : Grand Total perpétuel
                     runningGrandTotal = runningGrandTotal.add(actualTotalTtc).setScale(4, RoundingMode.HALF_UP);
                     if (runningGrandTotal.compareTo(storedGrandTotal) != 0) {
                         return new AuditResult(false, traceLog.toString() +
                                 "\n[ÉCHEC ÉTAPE 5 - GRAND TOTAL PERPÉTUEL ALTÉRÉ] " + contextHeader +
-                                "\n -> Grand Total attendu (cumul calculé) : " + runningGrandTotal +
-                                "\n -> Grand Total stocké en base          : " + storedGrandTotal);
+                                "\n -> Grand Total calculé : " + runningGrandTotal +
+                                "\n -> Grand Total en base : " + storedGrandTotal);
                     }
-
-                    // ÉTAPE 6 : Recalcul complet de l'empreinte HMAC-SHA256 (lignes + taxes +
-                    // paiements)
+                    // ÉTAPE 6 : Empreinte HMAC complète
                     String recalculatedPayload = buildCanonicalPayload(
-
                             conn, docType, docId, actualDate, actualTotalTtc, runningGrandTotal, storedPrevHash);
                     String recalculatedHash = verifier.hmacSha256(recalculatedPayload);
                     if (!recalculatedHash.equals(storedCurrHash)) {
                         return new AuditResult(false, traceLog.toString() +
-                                "\n[ÉCHEC ÉTAPE 6 - SIGNATURE HMAC INVALIDE (ALTÉRATION INTERNE)] " + contextHeader +
-                                "\n -> Le total TTC est identique, mais le détail interne (produit, quantité, taxe ou paiement) a été modifié !"
-                                +
-                                "\n -> Hash stocké (CURR_HASH) : " + storedCurrHash +
-                                "\n -> Hash recalculé          : " + recalculatedHash +
-                                "\n -> Chaîne canonique recalculée :\n    " + recalculatedPayload);
+                                "\n[ÉCHEC ÉTAPE 6 - SIGNATURE HMAC INVALIDE] " + contextHeader +
+                                "\n -> Hash stocké    : " + storedCurrHash +
+                                "\n -> Hash recalculé : " + recalculatedHash +
+                                "\n -> Payload        :\n    " + recalculatedPayload);
+                    }
+                } else if ("Z_DAY".equals(docType) || "Z_MONTH".equals(docType) || "Z_YEAR".equals(docType)) {
+                    // ÉTAPE Z1 : Vérifier que le Grand Total perpétuel n'a pas été altéré lors de
+                    // la clôture
+                    if (runningGrandTotal.compareTo(storedGrandTotal) != 0) {
+                        return new AuditResult(false, traceLog.toString() +
+                                "\n[ÉCHEC CLÔTURE Z - GRAND TOTAL ALTÉRÉ] " + contextHeader +
+                                "\n -> Grand Total attendu : " + runningGrandTotal +
+                                "\n -> Grand Total en base : " + storedGrandTotal);
+                    }
+
+                    // ÉTAPE Z2 : Recalculer et vérifier l'empreinte HMAC de la clôture Z
+                    SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
+                    String zPayload = docType + "|" + docId + "|" + sdf.format(storedDate) + "|" +
+                            formatDec(storedTotal) + "|" + formatDec(storedGrandTotal) + "|" + storedPrevHash;
+                    String recalculatedZHash = verifier.hmacSha256(zPayload);
+
+                    if (!recalculatedZHash.equals(storedCurrHash)) {
+                        return new AuditResult(false, traceLog.toString() +
+                                "\n[ÉCHEC CLÔTURE Z - SIGNATURE HMAC INVALIDE] " + contextHeader +
+                                "\n -> Hash stocké    : " + storedCurrHash +
+                                "\n -> Hash recalculé : " + recalculatedZHash);
                     }
                 }
+
                 traceLog.append("OK -> ").append(contextHeader)
                         .append(" | TTC=").append(storedTotal)
                         .append(" | GrandTotal=").append(storedGrandTotal).append("\n");
@@ -235,22 +344,17 @@ public class FiscalSigner {
             return new AuditResult(true, traceLog.toString());
         } catch (Exception e) {
             return new AuditResult(false, traceLog.toString() +
-                    "\n[ERREUR TECHNIQUE SQL/CRYPTO] Exception à l'enregistrement #" + checkedCount +
+                    "\n[ERREUR TECHNIQUE] Exception à l'enregistrement #" + checkedCount +
                     "\n -> Type    : " + e.getClass().getName() +
                     "\n -> Message : " + e.getMessage());
         }
     }
 
-    /**
-     * Affiche le détail lisible des lignes d'un ticket en cas d'erreur de montant
-     */
     private static String dumpTicketLinesDetail(Connection conn, String receiptId) {
         StringBuilder sb = new StringBuilder();
         String sql = "SELECT tl.LINE, COALESCE(p.NAME, tl.PRODUCT, 'SANS_NOM') AS PNAME, tl.UNITS, tl.PRICE, t.NAME AS TAXNAME, t.RATE "
                 +
-                "FROM TICKETLINES tl " +
-                "LEFT JOIN PRODUCTS p ON tl.PRODUCT = p.ID " +
-                "JOIN TAXES t ON tl.TAXID = t.ID " +
+                "FROM TICKETLINES tl LEFT JOIN PRODUCTS p ON tl.PRODUCT = p.ID JOIN TAXES t ON tl.TAXID = t.ID " +
                 "WHERE tl.TICKET = ? ORDER BY tl.LINE ASC";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, receiptId);
@@ -266,7 +370,7 @@ public class FiscalSigner {
                 }
             }
         } catch (SQLException e) {
-            sb.append("    (Impossible de lire le détail des lignes : ").append(e.getMessage()).append(")\n");
+            sb.append("    (Erreur lecture lignes : ").append(e.getMessage()).append(")\n");
         }
         return sb.toString();
     }
@@ -276,9 +380,8 @@ public class FiscalSigner {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, receiptId);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
+                if (rs.next())
                     return rs.getInt("TICKETID") + " (Type=" + rs.getInt("TICKETTYPE") + ")";
-                }
             }
         } catch (SQLException ignored) {
         }
@@ -407,5 +510,193 @@ public class FiscalSigner {
             this.valid = valid;
             this.message = message;
         }
+    }
+
+    /**
+     * Vérifie et génère automatiquement les clôtures Z_MONTH et Z_YEAR manquantes
+     * dès que l'on change de mois ou d'année (évite les oublis si fermé le 31/12).
+     */
+    public void checkAndGeneratePeriodicClosures(Connection conn, Timestamp closeTimestamp) throws Exception {
+        java.time.LocalDate currentCloseDate = closeTimestamp.toLocalDateTime().toLocalDate();
+
+        // Chercher la date de la précédente clôture Z_DAY (avant celle qu'on vient de
+        // faire)
+        String prevZSql = "SELECT DOC_DATE FROM FISCAL_SIGNATURES " +
+                "WHERE DOC_TYPE = 'Z_DAY' ORDER BY ID DESC OFFSET 1 LIMIT 1";
+        Timestamp prevZDate = null;
+        try (PreparedStatement ps = conn.prepareStatement(prevZSql);
+                ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                prevZDate = rs.getTimestamp("DOC_DATE");
+            }
+        }
+
+        if (prevZDate == null) {
+            return; // Première clôture de l'historique, rien à clôturer avant
+        }
+
+        java.time.LocalDate prevDate = prevZDate.toLocalDateTime().toLocalDate();
+
+        // 1. Changement de MOIS détecté -> Clôturer le mois précédent (ex: "2026-11")
+        if (prevDate.getYear() != currentCloseDate.getYear()
+                || prevDate.getMonthValue() != currentCloseDate.getMonthValue()) {
+            String monthDocId = String.format("%04d-%02d", prevDate.getYear(), prevDate.getMonthValue());
+            if (!closureExists(conn, "Z_MONTH", monthDocId)) {
+                BigDecimal monthTotal = computePeriodTotal(conn, prevDate.getYear(), prevDate.getMonthValue());
+                signAndInsertClosure(conn, "Z_MONTH", monthDocId, closeTimestamp, monthTotal);
+            }
+        }
+
+        // 2. Changement d'ANNÉE détecté -> Clôturer l'année précédente (ex: "2026")
+        if (prevDate.getYear() != currentCloseDate.getYear()) {
+            String yearDocId = String.valueOf(prevDate.getYear());
+            if (!closureExists(conn, "Z_YEAR", yearDocId)) {
+                BigDecimal yearTotal = computePeriodTotal(conn, prevDate.getYear(), null);
+                signAndInsertClosure(conn, "Z_YEAR", yearDocId, closeTimestamp, yearTotal);
+            }
+        }
+    }
+
+    private boolean closureExists(Connection conn, String docType, String docId) throws SQLException {
+        String sql = "SELECT 1 FROM FISCAL_SIGNATURES WHERE DOC_TYPE = ? AND DOC_ID = ? LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, docType);
+            ps.setString(2, docId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private BigDecimal computePeriodTotal(Connection conn, int year, Integer month) throws SQLException {
+        String sql = (month != null)
+                ? "SELECT COALESCE(SUM(TOTAL_TTC), 0) FROM FISCAL_SIGNATURES " +
+                        "WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') AND EXTRACT(YEAR FROM DOC_DATE) = ? AND EXTRACT(MONTH FROM DOC_DATE) = ?"
+                : "SELECT COALESCE(SUM(TOTAL_TTC), 0) FROM FISCAL_SIGNATURES " +
+                        "WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') AND EXTRACT(YEAR FROM DOC_DATE) = ?";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, year);
+            if (month != null) {
+                ps.setInt(2, month);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getBigDecimal(1).setScale(4, RoundingMode.HALF_UP);
+                }
+            }
+        }
+        return BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Permet de déclencher manuellement une clôture Z_MONTH (ex: "2026-12") ou
+     * Z_YEAR (ex: "2026").
+     * Lève une exception si la période est déjà clôturée ou invalide.
+     */
+    public String forcePeriodicClosure(Connection conn, String docType, String periodId,
+            String userId, String hostName) throws Exception {
+        int year;
+        Integer month = null;
+
+        if ("Z_MONTH".equals(docType)) {
+            if (periodId == null || !periodId.matches("^\\d{4}-(0[1-9]|1[0-2])$")) {
+                throw new IllegalArgumentException(
+                        "Format de mois invalide (attendu AAAA-MM, ex: 2026-12) : " + periodId);
+            }
+            String[] parts = periodId.split("-");
+            year = Integer.parseInt(parts[0]);
+            month = Integer.parseInt(parts[1]);
+        } else if ("Z_YEAR".equals(docType)) {
+            if (periodId == null || !periodId.matches("^\\d{4}$")) {
+                throw new IllegalArgumentException("Format d'année invalide (attendu AAAA, ex: 2026) : " + periodId);
+            }
+            year = Integer.parseInt(periodId);
+        } else {
+            throw new IllegalArgumentException("Type de clôture non supporté : " + docType);
+        }
+
+        // 1. Empêcher tout doublon de clôture sur la même période
+        if (closureExists(conn, docType, periodId)) {
+            throw new IllegalStateException(
+                    "La clôture " + docType + " pour la période '" + periodId + "' existe déjà !");
+        }
+
+        // 1 bis. Vérifier qu'il existe bien des opérations (tickets/avoirs) sur cette
+        // période
+        if (!hasTransactionsInPeriod(conn, year, month)) {
+            throw new IllegalStateException(
+                    "Clôture impossible : aucune vente ni aucun avoir enregistré sur la période '" + periodId + "'.");
+        }
+
+        // 1 bis. Vérifier qu'aucun ticket n'a été encaissé sans clôture Z_DAY préalable
+        String unclosedTicketsSql = "SELECT COUNT(*) FROM FISCAL_SIGNATURES " +
+                "WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') " +
+                "AND ID > COALESCE((SELECT MAX(ID) FROM FISCAL_SIGNATURES WHERE DOC_TYPE = 'Z_DAY'), 0)";
+
+        try (PreparedStatement ps = conn.prepareStatement(unclosedTicketsSql);
+                ResultSet rs = ps.executeQuery()) {
+            if (rs.next() && rs.getInt(1) > 0) {
+                throw new IllegalStateException(
+                        "Clôture impossible : " + rs.getInt(1)
+                                + " ticket(s) n'ont pas encore fait l'objet d'une clôture journalière (Fermer la caisse / Z_DAY).");
+            }
+        }
+
+        // 2. Calculer le total TTC cumulé de la période
+        BigDecimal periodTotal = computePeriodTotal(conn, year, month);
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
+        // 3. Sceller la clôture dans FISCAL_SIGNATURES
+        String zSignature = signAndInsertClosure(conn, docType, periodId, now, periodTotal);
+
+        // 4. Tracer l'action manuelle dans le Journal d'Événements Techniques (JET)
+        String details = String.format("Clôture manuelle %s | Période=%s | Total_TTC=%s | SIG=%s",
+                docType, periodId, formatDec(periodTotal), zSignature.substring(0, 12));
+        FiscalArchiver.logJetEvent(conn, "MANUAL_" + docType, userId, hostName, details);
+
+        return zSignature;
+    }
+
+    private boolean hasTransactionsInPeriod(Connection conn, int year, Integer month) throws SQLException {
+        String sql = (month != null)
+                ? "SELECT 1 FROM FISCAL_SIGNATURES WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') AND EXTRACT(YEAR FROM DOC_DATE) = ? AND EXTRACT(MONTH FROM DOC_DATE) = ? LIMIT 1"
+                : "SELECT 1 FROM FISCAL_SIGNATURES WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') AND EXTRACT(YEAR FROM DOC_DATE) = ? LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, year);
+            if (month != null)
+                ps.setInt(2, month);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    /**
+     * Retourne uniquement les périodes (AAAA-MM ou AAAA) ayant des ventes réelles
+     * et non encore clôturées
+     */
+    public static java.util.List<String> getAvailablePeriodsToClose(Connection conn, String docType)
+            throws SQLException {
+        java.util.List<String> periods = new java.util.ArrayList<>();
+        String sql = "Z_MONTH".equals(docType)
+                ? "SELECT DISTINCT TO_CHAR(DOC_DATE, 'YYYY-MM') AS P FROM FISCAL_SIGNATURES " +
+                        "WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') " +
+                        "AND TO_CHAR(DOC_DATE, 'YYYY-MM') NOT IN (SELECT DOC_ID FROM FISCAL_SIGNATURES WHERE DOC_TYPE = 'Z_MONTH') "
+                        +
+                        "ORDER BY P ASC"
+                : "SELECT DISTINCT TO_CHAR(DOC_DATE, 'YYYY') AS P FROM FISCAL_SIGNATURES " +
+                        "WHERE DOC_TYPE IN ('TICKET', 'CREDIT_NOTE') " +
+                        "AND TO_CHAR(DOC_DATE, 'YYYY') NOT IN (SELECT DOC_ID FROM FISCAL_SIGNATURES WHERE DOC_TYPE = 'Z_YEAR') "
+                        +
+                        "ORDER BY P ASC";
+
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                periods.add(rs.getString("P"));
+            }
+        }
+        return periods;
     }
 }

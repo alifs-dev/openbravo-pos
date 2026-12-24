@@ -19,6 +19,14 @@
 
 package com.openbravo.pos.forms;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
 import com.openbravo.beans.LocaleResources;
 
 /**
@@ -26,33 +34,34 @@ import com.openbravo.beans.LocaleResources;
  * @author adrianromero
  */
 public class AppLocal {
-    
-    // public static final String APP_NAME = "Openbravo POS";
-    // public static final String APP_ID = "openbravopos";
-    // public static final String APP_VERSION = "2.30.2";
 
-    public static final String APP_NAME = "Openbravo POS - Fork alifs-dev";
-    public static final String APP_ID = "openbravopos-alifs-dev";
-    public static final String APP_VERSION = "1.0";   
-  
+    public static final String APP_NAME = getEnv("APP_NAME", "Openbravo POS - Fork alifs-dev");
+    public static final String APP_ID = getEnv("APP_ID", "openbravopos-alifs-dev");
+    public static final String APP_VERSION = getEnv("APP_VERSION", "1.0");
+
     // private static List<ResourceBundle> m_messages;
     private static LocaleResources m_resources;
-    
+
     static {
         m_resources = new LocaleResources();
         m_resources.addBundleName("pos_messages");
         m_resources.addBundleName("erp_messages");
     }
-    
+
+    private static String getEnv(String key, String defaultValue) {
+        String val = System.getenv(key);
+        return (val != null && !val.isBlank()) ? val.trim() : defaultValue;
+    }
+
     /** Creates a new instance of AppLocal */
     private AppLocal() {
     }
-    
+
     public static String getIntString(String sKey) {
         return m_resources.getString(sKey);
     }
-    
-    public static String getIntString(String sKey, Object ... sValues) {
+
+    public static String getIntString(String sKey, Object... sValues) {
         return m_resources.getString(sKey, sValues);
     }
 }

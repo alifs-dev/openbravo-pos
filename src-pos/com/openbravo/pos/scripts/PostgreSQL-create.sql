@@ -506,3 +506,70 @@ GRANT UPDATE (KEY_VERSION) ON FISCAL_SIGNATURES TO openbravo_user;
 GRANT UPDATE (HOST_NAME) ON JET_EVENTS TO openbravo_user;
 GRANT UPDATE (DATEEND) ON CLOSEDCASH TO openbravo_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO openbravo_user;
+
+
+-- Script PostgreSQL d'inaltérabilité
+-- 1. Création de la fonction de blocage strict
+CREATE OR REPLACE FUNCTION prevent_fiscal_modification()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION 'OPÉRATION INTERDITE (Norme Fiscale ISCA / BOI-TVA-DECLA-30-10-30) : La modification (UPDATE) ou suppression (DELETE) sur la table % est strictement bloquée.', TG_TABLE_NAME;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 2. Application du verrou sur toutes les tables fiscales et comptables
+CREATE TRIGGER trg_immutable_receipts
+BEFORE UPDATE OR DELETE ON RECEIPTS
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+CREATE TRIGGER trg_immutable_tickets
+BEFORE UPDATE OR DELETE ON TICKETS
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+CREATE TRIGGER trg_immutable_ticketlines
+BEFORE UPDATE OR DELETE ON TICKETLINES
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+CREATE TRIGGER trg_immutable_payments
+BEFORE UPDATE OR DELETE ON PAYMENTS
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+CREATE TRIGGER trg_immutable_taxlines
+BEFORE UPDATE OR DELETE ON TAXLINES
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+CREATE TRIGGER trg_immutable_fiscal_signatures
+BEFORE UPDATE OR DELETE ON FISCAL_SIGNATURES
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+CREATE TRIGGER trg_immutable_jet_events
+BEFORE UPDATE OR DELETE ON JET_EVENTS
+FOR EACH ROW EXECUTE FUNCTION prevent_fiscal_modification();
+
+-- Cas particulier : la table CLOSEDCASH
+CREATE OR REPLACE FUNCTION prevent_closedcash_tampering()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Interdire toute suppression
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'OPÉRATION INTERDITE : Suppression d''une session de caisse (CLOSEDCASH) interdite.';
+    END IF;
+
+    -- Autoriser uniquement la clôture initiale (quand OLD.DATEEND était NULL)
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.DATEEND IS NOT NULL THEN
+            RAISE EXCEPTION 'OPÉRATION INTERDITE : Cette session de caisse (CLOSEDCASH) est déjà clôturée et verrouillée.';
+        END IF;
+        IF NEW.MONEY <> OLD.MONEY OR NEW.HOST <> OLD.HOST OR NEW.HOSTSEQUENCE <> OLD.HOSTSEQUENCE OR NEW.DATESTART <> OLD.DATESTART THEN
+            RAISE EXCEPTION 'OPÉRATION INTERDITE : Seule la date de fin (DATEEND) peut être renseignée lors de la clôture.';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_immutable_closedcash
+BEFORE UPDATE OR DELETE ON CLOSEDCASH
+FOR EACH ROW EXECUTE FUNCTION prevent_closedcash_tampering();
