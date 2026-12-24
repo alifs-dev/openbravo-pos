@@ -542,6 +542,15 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
                 AppLocal.getIntString("message.title"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (res == JOptionPane.YES_OPTION) {
 
+                // Vérification stricte de l'utilisateur authentifié avant toute opération de clôture
+            if (m_App.getAppUserView() == null || m_App.getAppUserView().getUser() == null) {
+                JOptionPane.showMessageDialog(this,
+                        "Session utilisateur invalide : clôture de caisse interdite sans utilisateur authentifié.",
+                        "Erreur de sécurité fiscale", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            String userId = m_App.getAppUserView().getUser().getId() + " (" + m_App.getAppUserView().getUser().getName() + ")";
+
             Date dNow = new Date();
 
             // On sauvegarde l'ID de la caisse en cours de fermeture AVANT d'ouvrir la
@@ -591,7 +600,6 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
                 signer.checkAndGeneratePeriodicClosures(conn, closeTimestamp);
 
                 // Enregistrement dans le Journal d'Événements Techniques (JET)
-                String userId = m_App.getAppUserView().getUser().getId();
                 m_dlSales.logJetEvent(
                         conn,
                         "CLOSE_Z_DAY",

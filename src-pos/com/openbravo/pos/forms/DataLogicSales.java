@@ -482,8 +482,13 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
                     ticket.setFiscalSignature(signature);
                     ticket.setFiscalKeyVersion(signer.getKeyVersion());
-                    
-                    String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
+
+                    if (ticket.getUser() == null || ticket.getUser().getId() == null
+                            || ticket.getUser().getId().isBlank()) {
+                        throw new IllegalStateException(
+                                "Utilisateur non authentifié : encaissement ou avoir interdit par la norme fiscale.");
+                    }
+                    String userId = ticket.getUser().getId() + " (" + ticket.getUser().getName() + ")";
 
                     logJetEvent(
                             conn,
@@ -596,7 +601,13 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
                 // 5. Trace explicite de l'annulation dans le Journal d'Événements Techniques
                 try {
-                    String userId = (ticket.getUser() != null) ? ticket.getUser().getId() : "UNKNOWN";
+                    if (ticket.getUser() == null || ticket.getUser().getId() == null
+                            || ticket.getUser().getId().isBlank()) {
+                        throw new IllegalStateException(
+                                "Utilisateur non authentifié : annulation par avoir interdite.");
+                    }
+
+                    String userId = ticket.getUser().getId() + " (" + ticket.getUser().getName() + ")";
                     logJetEvent(
                             s.getConnection(),
                             "TICKET_VOID_BY_CREDIT_NOTE",
@@ -901,6 +912,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
             hostName = "UNKNOWN_POS";
         }
 
+        if (userId == null || userId.isBlank()) {
+            throw new SQLException("Traçabilité fiscale : USER_ID obligatoire pour toute écriture dans JET_EVENTS.");
+        }
+
         // Calcul du hash chaîné de l'événement technique
         String currHash = signer.computeHash(
                 "JET_" + eventCode,
@@ -915,7 +930,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
             ps.setTimestamp(1, now);
             ps.setString(2, eventCode);
-            ps.setString(3, userId != null ? userId : "SYSTEM");
+            ps.setString(3, userId);
             ps.setString(4, hostName);
             ps.setString(5, details);
             ps.setString(6, prevHash);
