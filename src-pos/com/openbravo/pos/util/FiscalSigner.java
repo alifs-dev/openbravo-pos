@@ -71,7 +71,8 @@ public class FiscalSigner {
     public String signAndInsertClosure(Connection conn, String docType, String docId,
             Timestamp docDate, BigDecimal periodTotalTtc) throws Exception {
 
-        // 0. AUDIT PRÉALABLE OBLIGATOIRE : Interdire toute clôture si la chaîne est corrompue
+        // 0. AUDIT PRÉALABLE OBLIGATOIRE : Interdire toute clôture si la chaîne est
+        // corrompue
         AuditResult preCheck = verifyFiscalChain(conn);
         if (!preCheck.valid) {
             // Extraire uniquement la cause de l'échec sans tout le journal des lignes "OK"
@@ -86,7 +87,7 @@ public class FiscalSigner {
             throw new IllegalStateException(
                     "Clôture impossible : la chaîne fiscale présente une anomalie d'intégrité.\n\n" + errorSummary);
         }
-        
+
         String prevHash = GENESIS_HASH;
         BigDecimal currentGrandTotal = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
 
@@ -339,6 +340,82 @@ public class FiscalSigner {
                         .append(" | GrandTotal=").append(storedGrandTotal).append("\n");
                 expectedPrevHash = storedCurrHash;
             }
+
+            // =========================================================================
+            // ÉTAPE 7 : CONTRÔLE D'EXHAUSTIVITÉ (Détecte la suppression des dernières
+            // lignes)
+            // =========================================================================
+
+            // 7A. Vérifier qu'aucun reçu (RECEIPTS / TICKETS) n'est absent de
+            // FISCAL_SIGNATURES
+            String missingTicketsSql = "SELECT t.TICKETID, t.TICKETTYPE, r.ID, r.DATENEW " +
+                    "FROM RECEIPTS r " +
+                    "JOIN TICKETS t ON r.ID = t.ID " +
+                    "WHERE NOT EXISTS (" +
+                    "    SELECT 1 FROM FISCAL_SIGNATURES fs " +
+                    "    WHERE fs.DOC_ID = r.ID AND fs.DOC_TYPE IN ('TICKET', 'CREDIT_NOTE')" +
+                    ") ORDER BY r.DATENEW ASC";
+
+            try (PreparedStatement psMissing = conn.prepareStatement(missingTicketsSql);
+                    ResultSet rsMissing = psMissing.executeQuery()) {
+                if (rsMissing.next()) {
+                    return new AuditResult(false, traceLog.toString() +
+                            "\n[ÉCHEC ÉTAPE 7A - SIGNATURE(S) DE TICKET SUPPRIMÉE(S)]" +
+                            "\n -> Le ticket N°=" + rsMissing.getInt("TICKETID") +
+                            " (UUID=" + rsMissing.getString("ID") + ", Date=" + rsMissing.getTimestamp("DATENEW") + ")"
+                            +
+                            " existe dans RECEIPTS mais sa signature est absente de FISCAL_SIGNATURES !");
+                }
+            }
+
+            // 7B. Vérifier qu'aucune clôture de caisse (CLOSEDCASH.DATEEND IS NOT NULL)
+            // n'est absente de FISCAL_SIGNATURES
+            String missingClosuresSql = "SELECT MONEY, HOSTSEQUENCE, DATEEND " +
+                    "FROM CLOSEDCASH " +
+                    "WHERE DATEEND IS NOT NULL " +
+                    "AND NOT EXISTS (" +
+                    "    SELECT 1 FROM FISCAL_SIGNATURES fs " +
+                    "    WHERE fs.DOC_ID = CLOSEDCASH.MONEY AND fs.DOC_TYPE = 'Z_DAY'" +
+                    ") ORDER BY DATEEND ASC";
+
+            try (PreparedStatement psZMissing = conn.prepareStatement(missingClosuresSql);
+                    ResultSet rsZMissing = psZMissing.executeQuery()) {
+                if (rsZMissing.next()) {
+                    return new AuditResult(false, traceLog.toString() +
+                            "\n[ÉCHEC ÉTAPE 7B - SIGNATURE DE CLÔTURE Z SUPPRIMÉE]" +
+                            "\n -> La clôture de caisse Séquence N°=" + rsZMissing.getInt("HOSTSEQUENCE") +
+                            " (MONEY=" + rsZMissing.getString("MONEY") + ", Clôturée le="
+                            + rsZMissing.getTimestamp("DATEEND") + ")" +
+                            " n'a plus de signature Z_DAY dans FISCAL_SIGNATURES !");
+                }
+            }
+
+            // 7C. Contrôle croisé avec JET_EVENTS (la dernière signature connue du JET doit
+            // exister dans FISCAL_SIGNATURES)
+            String lastJetSigSql = "SELECT ID, EVENT_CODE, DETAILS FROM JET_EVENTS " +
+                    "WHERE DETAILS LIKE '%| SIG=%' ORDER BY ID DESC LIMIT 1";
+
+            try (PreparedStatement psJet = conn.prepareStatement(lastJetSigSql);
+                    ResultSet rsJet = psJet.executeQuery()) {
+                if (rsJet.next()) {
+                    String details = rsJet.getString("DETAILS");
+                    int sigPos = details.indexOf("SIG=");
+                    if (sigPos != -1) {
+                        String jetSigPrefix = details.substring(sigPos + 4).trim();
+                        if (!expectedPrevHash.startsWith(jetSigPrefix)) {
+                            return new AuditResult(false, traceLog.toString() +
+                                    "\n[ÉCHEC ÉTAPE 7C - DÉSYNCHRONISATION ENTRE JET_EVENTS ET FISCAL_SIGNATURES]" +
+                                    "\n -> Le journal JET (ID=" + rsJet.getInt("ID") + ", "
+                                    + rsJet.getString("EVENT_CODE") + ")" +
+                                    " atteste une signature commençant par '" + jetSigPrefix + "'," +
+                                    "\n -> Mais la dernière signature trouvée dans FISCAL_SIGNATURES est '"
+                                    + expectedPrevHash + "'." +
+                                    "\n -> Cause : Suppression des derniers enregistrements de FISCAL_SIGNATURES !");
+                        }
+                    }
+                }
+            }
+
             traceLog.append("=== RÉSULTAT : 100% INTÈGRE (").append(checkedCount)
                     .append(" enregistrements vérifiés) ===");
             return new AuditResult(true, traceLog.toString());

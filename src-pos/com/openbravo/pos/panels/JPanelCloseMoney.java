@@ -536,53 +536,68 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
         add(jPanel1, java.awt.BorderLayout.CENTER);
     }// </editor-fold>//GEN-END:initComponents
 
-    private void m_jCloseCashActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jCloseCashActionPerformed
-        // TODO add your handling code here:
-        int res = JOptionPane.showConfirmDialog(this, AppLocal.getIntString("message.wannaclosecash"),
-                AppLocal.getIntString("message.title"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
-        if (res == JOptionPane.YES_OPTION) {
 
-                // Vérification stricte de l'utilisateur authentifié avant toute opération de clôture
-            if (m_App.getAppUserView() == null || m_App.getAppUserView().getUser() == null) {
+    private void m_jCloseCashActionPerformed(java.awt.event.ActionEvent evt) {
+        // 1. Vérification stricte de l'utilisateur authentifié AVANT toute action
+        if (m_App.getAppUserView() == null || m_App.getAppUserView().getUser() == null) {
+            JOptionPane.showMessageDialog(this,
+                    "Session utilisateur invalide : clôture de caisse interdite sans utilisateur authentifié.",
+                    "Erreur de sécurité fiscale", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        String userId = m_App.getAppUserView().getUser().getId() + " (" + m_App.getAppUserView().getUser().getName() + ")";
+
+        // 2. AUDIT PRÉALABLE IMMÉDIAT (bloque la clôture avant même la fenêtre de confirmation)
+        try {
+            java.sql.Connection connCheck = m_App.getSession().getConnection();
+            FiscalSigner.AuditResult preCheck =
+                    FiscalSigner.verifyFiscalChain(connCheck);
+            if (!preCheck.valid) {
                 JOptionPane.showMessageDialog(this,
-                        "Session utilisateur invalide : clôture de caisse interdite sans utilisateur authentifié.",
-                        "Erreur de sécurité fiscale", JOptionPane.ERROR_MESSAGE);
+                        "Clôture de caisse bloquée : une anomalie d'intégrité fiscale a été détectée.\n" +
+                        "Consultez l'écran Audit Fiscal pour le détail.",
+                        "Clôture impossible", JOptionPane.ERROR_MESSAGE);
                 return;
             }
-            String userId = m_App.getAppUserView().getUser().getId() + " (" + m_App.getAppUserView().getUser().getName() + ")";
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Impossible de vérifier l'intégrité fiscale : " + ex.getMessage(),
+                    "Erreur critique", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
 
+        // 3. Demande de confirmation au caissier (uniquement si l'audit est 100% valide)
+        int res = JOptionPane.showConfirmDialog(this, AppLocal.getIntString("message.wannaclosecash"),
+                AppLocal.getIntString("message.title"), JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+
+        if (res == JOptionPane.YES_OPTION) {
             Date dNow = new Date();
-
-            // On sauvegarde l'ID de la caisse en cours de fermeture AVANT d'ouvrir la
-            // suivante
             String closedCashId = m_App.getActiveCashIndex();
 
+            // UN SEUL BLOC TRY : si le scellement échoue, on n'ouvre pas de nouvelle caisse et on n'imprime pas
             try {
-                // Cerramos la caja si esta pendiente de cerrar.
-                if (m_App.getActiveCashDateEnd() == null) {
-                    new StaticSentence(m_App.getSession(),
-                            "UPDATE CLOSEDCASH SET DATEEND = ? WHERE HOST = ? AND MONEY = ?",
-                            new SerializerWriteBasic(new Datas[] { Datas.TIMESTAMP, Datas.STRING, Datas.STRING }))
-                            .exec(new Object[] { dNow, m_App.getProperties().getHost(), m_App.getActiveCashIndex() });
-                }
-
-                // Scellement fiscal de la clôture Z (norme ISCA / BOI-TVA-DECLA-30-10-30)
                 java.sql.Connection conn = m_App.getSession().getConnection();
                 FiscalSigner signer = FiscalSigner.getActiveSigner();
 
                 java.sql.Timestamp closeTimestamp = new java.sql.Timestamp(dNow.getTime());
                 java.math.BigDecimal periodTotalTtc = java.math.BigDecimal.valueOf(m_PaymentsToClose.getTotal());
 
-                // Scellement de la clôture journalière (Z_DAY)
+                // A. Scellement de la clôture journalière (Z_DAY)
                 String zSignature = signer.signAndInsertClosure(
                         conn,
                         "Z_DAY",
                         closedCashId,
                         closeTimestamp,
                         periodTotalTtc);
-                
-               
-                // Récupération du Grand Total perpétuel scellé pour la clôture Z en cours
+
+                // B Fermeture de la session en base (CLOSEDCASH)
+                if (m_App.getActiveCashDateEnd() == null) {
+                    new StaticSentence(m_App.getSession(),
+                            "UPDATE CLOSEDCASH SET DATEEND = ? WHERE HOST = ? AND MONEY = ?",
+                            new SerializerWriteBasic(new Datas[] { Datas.TIMESTAMP, Datas.STRING, Datas.STRING }))
+                            .exec(new Object[] { dNow, m_App.getProperties().getHost(), closedCashId });
+                }
+                // C. Récupération du Grand Total perpétuel scellé pour l'impression du ticket Z
                 java.math.BigDecimal grandTotal = java.math.BigDecimal.ZERO;
                 try (java.sql.PreparedStatement psGt = conn.prepareStatement(
                         "SELECT GRAND_TOTAL_TTC FROM FISCAL_SIGNATURES WHERE CURR_HASH = ?")) {
@@ -593,13 +608,12 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
                         }
                     }
                 }
-
                 m_PaymentsToClose.setFiscalClosureData(grandTotal, zSignature);
 
-                // Génération automatique des clôtures Z_MONTH et Z_YEAR manquantes si changement de période
+                // D. Génération automatique des clôtures Z_MONTH et Z_YEAR manquantes
                 signer.checkAndGeneratePeriodicClosures(conn, closeTimestamp);
 
-                // Enregistrement dans le Journal d'Événements Techniques (JET)
+                // E. Enregistrement dans le Journal d'Événements Techniques (JET)
                 m_dlSales.logJetEvent(
                         conn,
                         "CLOSE_Z_DAY",
@@ -607,46 +621,30 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
                         "Clôture caisse ID=" + closedCashId + " | Total période=" + periodTotalTtc
                                 + " | SIG=" + zSignature.substring(0, 12));
 
-            } catch (Exception e) {
-                MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"),
-                        e);
-                msg.show(this);
-            }
-
-            try {
-                // Creamos una nueva caja
+                // F. Ouverture de la nouvelle session de caisse (exécutée uniquement si tout ce qui précède a réussi)
                 m_App.setActiveCash(UUID.randomUUID().toString(), m_App.getActiveCashSequence() + 1, dNow, null);
 
-                // creamos la caja activa
                 m_dlSystem.execInsertCash(
                         new Object[] { m_App.getActiveCashIndex(), m_App.getProperties().getHost(),
                                 m_App.getActiveCashSequence(), m_App.getActiveCashDateStart(),
                                 m_App.getActiveCashDateEnd() });
 
-                // ponemos la fecha de fin
                 m_PaymentsToClose.setDateEnd(dNow);
 
-                // print report
+                // G. Impression du ticket Z et confirmation
                 printPayments("Printer.CloseCash");
 
-                // Mostramos el mensaje
                 JOptionPane.showMessageDialog(this, AppLocal.getIntString("message.closecashok"),
                         AppLocal.getIntString("message.title"), JOptionPane.INFORMATION_MESSAGE);
-            } catch (BasicException e) {
-                MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"),
-                        e);
-                msg.show(this);
-            }
 
-            try {
                 loadData();
-            } catch (BasicException e) {
-                MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("label.noticketstoclose"),
-                        e);
+
+            } catch (Exception e) {
+                MessageInf msg = new MessageInf(MessageInf.SGN_DANGER, AppLocal.getIntString("message.cannotclosecash"), e);
                 msg.show(this);
             }
         }
-    }// GEN-LAST:event_m_jCloseCashActionPerformed
+    }
 
     private void m_jPrintCashActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jPrintCashActionPerformed
 
