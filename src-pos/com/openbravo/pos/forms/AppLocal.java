@@ -48,7 +48,7 @@ public class AppLocal {
         m_resources.addBundleName("erp_messages");
     }
 
-    private static String getEnv(String key, String defaultValue) {
+    public static String getEnv(String key, String defaultValue) {
         String val = System.getenv(key);
         return (val != null && !val.isBlank()) ? val.trim() : defaultValue;
     }

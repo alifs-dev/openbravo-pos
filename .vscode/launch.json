@@ -9,20 +9,23 @@
             "name": "FiscalComplianceTest",
             "request": "launch",
             "mainClass": "com.openbravo.pos.util.FiscalComplianceTest",
-            "projectName": "Openbravo POS"
+            "projectName": "Openbravo POS",
+            "envFile": "${workspaceFolder}/.env"
         },
         {
             "type": "java",
             "name": "Current File",
             "request": "launch",
-            "mainClass": "${file}"
+            "mainClass": "${file}",
+            "envFile": "${workspaceFolder}/.env"
         },
         {
             "type": "java",
             "name": "JFrmConfig",
             "request": "launch",
             "mainClass": "com.openbravo.pos.config.JFrmConfig",
-            "projectName": "Openbravo POS"
+            "projectName": "Openbravo POS",
+            "envFile": "${workspaceFolder}/.env"
         },
         {
             "type": "java",
@@ -37,7 +40,8 @@
             "name": "JFrmSQL",
             "request": "launch",
             "mainClass": "com.openbravo.pos.sql.JFrmSQL",
-            "projectName": "Openbravo POS"
+            "projectName": "Openbravo POS",
+            "envFile": "${workspaceFolder}/.env"
         }
     ]
 }
