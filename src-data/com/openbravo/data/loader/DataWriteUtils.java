@@ -89,7 +89,8 @@ public class DataWriteUtils {
         if (dValue == null) {
             return "NULL";
         } else {
-            return "{ts '" + tsf.format(dValue) + "'}";
+            // return "{ts '" + tsf.format(dValue) + "'}";
+            return "'" + tsf.format((java.util.Date) dValue) + "'";
         }
     }
     

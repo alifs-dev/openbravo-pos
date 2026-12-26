@@ -3,4 +3,8 @@ derby.log
 backup
 .vscode/*
 !.vscode/launch.json
-config/openbravopos.properties
+config/*.properties
+config/*-database
+config/database/*
+!config/openbravopos.properties.example
+.env

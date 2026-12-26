@@ -29,6 +29,7 @@ import com.openbravo.format.Formats;
 import com.openbravo.basic.BasicException;
 import com.openbravo.data.loader.LocalRes;
 import com.openbravo.pos.customers.CustomerInfoExt;
+import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.payment.PaymentInfoMagcard;
 import com.openbravo.pos.util.StringUtils;
 
@@ -59,6 +60,9 @@ public class TicketInfo implements SerializableRead, Externalizable {
     private List<TicketTaxInfo> taxes;
     private String m_sResponse;
 
+    private String fiscalSignature;
+    private String fiscalKeyVersion;
+
     /** Creates new TicketModel */
     public TicketInfo() {
         m_sId = UUID.randomUUID().toString();
@@ -77,7 +81,8 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public void writeExternal(ObjectOutput out) throws IOException {
-        // esto es solo para serializar tickets que no estan en la bolsa de tickets pendientes
+        // esto es solo para serializar tickets que no estan en la bolsa de tickets
+        // pendientes
         out.writeObject(m_sId);
         out.writeInt(tickettype);
         out.writeInt(m_iTicketId);
@@ -88,7 +93,8 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
-        // esto es solo para serializar tickets que no estan en la bolsa de tickets pendientes
+        // esto es solo para serializar tickets que no estan en la bolsa de tickets
+        // pendientes
         m_sId = (String) in.readObject();
         tickettype = in.readInt();
         m_iTicketId = in.readInt();
@@ -169,7 +175,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
 
     public void setTicketId(int iTicketId) {
         m_iTicketId = iTicketId;
-    // refreshLines();
+        // refreshLines();
     }
 
     public String getName(Object info) {
@@ -190,7 +196,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
         } else {
             name.append(info.toString());
         }
-        
+
         return name.toString();
     }
 
@@ -229,17 +235,17 @@ public class TicketInfo implements SerializableRead, Externalizable {
             return m_Customer.getId();
         }
     }
-    
-    public String getTransactionID(){
-        return (getPayments().size()>0)
-            ? ( getPayments().get(getPayments().size()-1) ).getTransactionID()
-            : StringUtils.getCardNumber(); //random transaction ID
+
+    public String getTransactionID() {
+        return (getPayments().size() > 0)
+                ? (getPayments().get(getPayments().size() - 1)).getTransactionID()
+                : StringUtils.getCardNumber(); // random transaction ID
     }
-    
-    public String getReturnMessage(){
-        return ( (getPayments().get(getPayments().size()-1)) instanceof PaymentInfoMagcard )
-            ? ((PaymentInfoMagcard)(getPayments().get(getPayments().size()-1))).getReturnMessage()
-            : LocalRes.getIntString("button.ok");
+
+    public String getReturnMessage() {
+        return ((getPayments().get(getPayments().size() - 1)) instanceof PaymentInfoMagcard)
+                ? ((PaymentInfoMagcard) (getPayments().get(getPayments().size() - 1))).getReturnMessage()
+                : LocalRes.getIntString("button.ok");
     }
 
     public void setActiveCash(String value) {
@@ -300,7 +306,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
     public int getLinesCount() {
         return m_aLines.size();
     }
-    
+
     public double getArticlesCount() {
         double dArticles = 0.0;
         TicketLineInfo oLine;
@@ -337,7 +343,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
     }
 
     public double getTotal() {
-        
+
         return getSubTotal() + getTax();
     }
 
@@ -415,7 +421,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
             t.add(oLine.getSubValue());
         }
 
-        // return dSuma;       
+        // return dSuma;
         Collection<TicketTaxInfo> avalues = m.values();
         return avalues.toArray(new TicketTaxInfo[avalues.size()]);
     }
@@ -459,5 +465,54 @@ public class TicketInfo implements SerializableRead, Externalizable {
 
     public String printTotalPaid() {
         return Formats.CURRENCY.formatValue(Double.valueOf(getTotalPaid()));
+    }
+
+    public void setFiscalSignature(String fiscalSignature) {
+        this.fiscalSignature = fiscalSignature;
+    }
+
+    public String getFiscalSignature() {
+        return this.fiscalSignature != null ? this.fiscalSignature : "";
+    }
+
+    /**
+     * Retourne les 12 premiers caractères de la signature HMAC-SHA256 et la version
+     * logicielle.
+     */
+    public String printFiscalSignature() {
+        if (fiscalSignature == null || fiscalSignature.length() < 12) {
+            return "NON SCELLE";
+        }
+        return fiscalSignature.substring(0, 12).toUpperCase();
+    }
+
+    public void setFiscalKeyVersion(String fiscalKeyVersion) {
+        this.fiscalKeyVersion = fiscalKeyVersion;
+    }
+
+    public String getFiscalKeyVersion() {
+        return this.fiscalKeyVersion != null ? this.fiscalKeyVersion : "V1";
+    }
+
+    /**
+     * Retourne un extrait lisible de la signature (ex: 16 premiers caractères) pour le ticket client
+     */
+    public String printFiscalSignatureShort() {
+        if (this.fiscalSignature == null || this.fiscalSignature.length() < 16) {
+            return "";
+        }
+        return this.fiscalSignature.substring(0, 16).toUpperCase();
+    }
+
+    public String getAppName() {
+        return AppLocal.APP_NAME;
+    }
+
+    public String getAppVersion() {
+        return AppLocal.APP_VERSION;
+    }
+
+    public String printFiscalHeaderInfo() {
+        return getFiscalKeyVersion() + " - " + AppLocal.APP_NAME + " " + AppLocal.APP_VERSION;
     }
 }

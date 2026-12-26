@@ -47,6 +47,8 @@ import com.openbravo.data.loader.Session;
 import com.openbravo.pos.scale.DeviceScale;
 import com.openbravo.pos.scanpal2.DeviceScanner;
 import com.openbravo.pos.scanpal2.DeviceScannerFactory;
+import com.openbravo.pos.util.Hashcypher;
+
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -144,7 +146,11 @@ public class JRootApp extends JPanel implements AppView {
                         bsentence.putParameter("APP_ID", Matcher.quoteReplacement(AppLocal.APP_ID));
                         bsentence.putParameter("APP_NAME", Matcher.quoteReplacement(AppLocal.APP_NAME));
                         bsentence.putParameter("APP_VERSION", Matcher.quoteReplacement(AppLocal.APP_VERSION));
-
+                        
+                        bsentence.putParameter("DATABASE_NAME", Matcher.quoteReplacement( AppLocal.getEnv("DATABASE_NAME", "obpos" )));                       
+                        bsentence.putParameter("DATABASE_OBPOS_USER", Matcher.quoteReplacement( AppLocal.getEnv("DATABASE_OBPOS_USER", "obpos") ));
+                        bsentence.putParameter("DATABASE_OBPOS_PASSWORD", Matcher.quoteReplacement( AppLocal.getEnv("DATABASE_OBPOS_PASSWORD", Hashcypher.hashString("obpos") )));
+                        
                         java.util.List l = bsentence.list();
                         if (l.size() > 0) {
                             JMessageDialog.showMessage(this, new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("Database.ScriptWarning"), l.toArray(new Throwable[l.size()])));

@@ -101,5 +101,5 @@
     <class name="/com/openbravo/reports/closedposbypayment.bs" />
     <!-- <class name="/com/openbravo/reports/categorysales.bs"/>     
     <class name="/com/openbravo/reports/categorysales.bs"/>      -->
-
+    <class name="com.openbravo.pos.admin.JPanelFiscalAudit" />
 </permissions>

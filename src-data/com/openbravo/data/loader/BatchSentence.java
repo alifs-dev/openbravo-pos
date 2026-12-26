@@ -140,6 +140,8 @@ public abstract class BatchSentence extends BaseSentence {
                                 if (replacement == null) {
                                     matcher.appendReplacement(buf, Matcher.quoteReplacement(matcher.group(0)));
                                 } else {
+                                    // crypter le password
+                                    // if (replacement === 'DATABASE_PASSWORD')
                                     paramlist.add(replacement);
                                     matcher.appendReplacement(buf, "?");
                                 }

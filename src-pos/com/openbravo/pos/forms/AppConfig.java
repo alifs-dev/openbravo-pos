@@ -129,27 +129,14 @@ public class AppConfig implements AppProperties {
         String dirname = System.getProperty("dirname.path");
         dirname = dirname == null ? "./" : dirname;
         
-        m_propsconfig.setProperty("db.driverlib", new File(new File(dirname), "lib/derby.jar").getAbsolutePath());
-        m_propsconfig.setProperty("db.driver", "org.apache.derby.jdbc.EmbeddedDriver");
-        m_propsconfig.setProperty("db.URL", "jdbc:derby:" + new File(new File(System.getProperty("user.dir")), "/config/" + AppLocal.APP_ID + "-database").getAbsolutePath() + ";create=true");
-        m_propsconfig.setProperty("db.user", "");
-        m_propsconfig.setProperty("db.password", "");
+        m_propsconfig.setProperty("db.driver", System.getenv("DATABASE_DRIVER"));
+        m_propsconfig.setProperty("db.driverlib", System.getenv("DATABASE_DRIVER_LIB"));
 
-//        m_propsconfig.setProperty("db.driverlib", new File(new File(dirname), "lib/hsqldb.jar").getAbsolutePath());
-//        m_propsconfig.setProperty("db.driver", "org.hsqldb.jdbcDriver");
-//        m_propsconfig.setProperty("db.URL", "jdbc:hsqldb:file:" + new File(new File(System.getProperty("user.home")), AppLocal.APP_ID + "-db").getAbsolutePath() + ";shutdown=true");
-//        m_propsconfig.setProperty("db.user", "sa");
-//        m_propsconfig.setProperty("db.password", "");
+        String url = String.format(System.getenv("DATABASE_URL"), System.getenv("DATABASE_NAME")) ;
         
-//        m_propsconfig.setProperty("db.driver", "com.mysql.jdbc.Driver");
-//        m_propsconfig.setProperty("db.URL", "jdbc:mysql://localhost:3306/database");
-//        m_propsconfig.setProperty("db.user", "user");         
-//        m_propsconfig.setProperty("db.password", "password");
-        
-//        m_propsconfig.setProperty("db.driver", "org.postgresql.Driver");
-//        m_propsconfig.setProperty("db.URL", "jdbc:postgresql://localhost:5432/database");
-//        m_propsconfig.setProperty("db.user", "user");         
-//        m_propsconfig.setProperty("db.password", "password");        
+        m_propsconfig.setProperty("db.URL", url);
+        m_propsconfig.setProperty("db.user", System.getenv("DATABASE_USER"));        
+        m_propsconfig.setProperty("db.password", System.getenv("DATABASE_PASSWORD"));     
 
         m_propsconfig.setProperty("machine.hostname", getLocalHostName());
         

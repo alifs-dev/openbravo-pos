@@ -252,7 +252,32 @@
         <line></line>            
         <line>
             <text align="center" length="42">Thank you for your visit.</text>
-        </line>   
+        </line> 
+        
+        <!-- MENTIONS DE CONFORMITÉ FISCALE (ISCA / BOI-TVA-DECLA-30-10-30) -->
+        <line></line>
+        <line size="1">
+            <text align="center" length="42">------------------------------------------</text>
+        </line>
+        <line>
+            <text align="center" length="42">${ticket.getAppName()} v${ticket.getAppVersion()}</text>
+        </line>
+        <line>
+            <text align="left" length="18">Certificat ISCA :</text>
+            <text align="right" length="24">${ticket.printFiscalHeaderInfo()}</text>
+        </line>
+        <line>
+            <text align="left" length="14">Clé / Sig.  :</text>
+            <text align="right" length="28">${ticket.getFiscalKeyVersion()} - ${ticket.printFiscalSignatureShort()}</text>
+        </line>
+        #if ($ticket.getTicketType() == 1)
+        <line>
+            <text align="center" length="42">*** AVOIR / REMBOURSEMENT ***</text>
+        </line>
+        #end
+        <line>
+            <text align="center" length="42">------------------------------------------</text>
+        </line>
     </ticket>
     #foreach ($paymentline in $ticket.payments)      
      #if ($paymentline.name == "cash")
