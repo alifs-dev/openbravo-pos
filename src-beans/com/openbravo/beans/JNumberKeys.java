@@ -24,7 +24,7 @@ import java.util.*;
 
 public class JNumberKeys extends javax.swing.JPanel {
 
-    private Vector m_Listeners = new Vector();
+    private Vector<JNumberEventListener> m_Listeners = new Vector<JNumberEventListener>();
     
     private boolean minusenabled = true;
     private boolean equalsenabled = true;
@@ -127,7 +127,7 @@ public class JNumberKeys extends javax.swing.JPanel {
             JNumberEvent oEv = new JNumberEvent(JNumberKeys.this, m_cCad);            
             JNumberEventListener oListener;
             
-            for (Enumeration e = m_Listeners.elements(); e.hasMoreElements();) {
+            for (Enumeration<JNumberEventListener> e = m_Listeners.elements(); e.hasMoreElements();) {
                 oListener = (JNumberEventListener) e.nextElement();
                 oListener.keyPerformed(oEv);
             }

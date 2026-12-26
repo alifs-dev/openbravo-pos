@@ -896,7 +896,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
         FiscalSigner signer = getFiscalSigner();
         String prevHash = signer.getGenesisHash();
 
-        String selectLast = "SELECT CURR_HASH FROM JET_EVENTS ORDER BY ID DESC LIMIT 1 FOR UPDATE";
+        String dbProduct = conn.getMetaData().getDatabaseProductName();
+        boolean isSQLite = "SQLite".equalsIgnoreCase(dbProduct);
+
+        String selectLast = "SELECT CURR_HASH FROM JET_EVENTS ORDER BY ID DESC LIMIT 1 " + (isSQLite ? "" : " FOR UPDATE");
         try (PreparedStatement ps = conn.prepareStatement(selectLast);
                 ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {

@@ -90,8 +90,11 @@ public class FiscalSigner {
 
         String prevHash = GENESIS_HASH;
         BigDecimal currentGrandTotal = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
-
-        String lastSigSql = "SELECT CURR_HASH, GRAND_TOTAL_TTC FROM FISCAL_SIGNATURES ORDER BY ID DESC LIMIT 1 FOR UPDATE";
+        
+        String dbProduct = conn.getMetaData().getDatabaseProductName();
+        boolean isSQLite = "SQLite".equalsIgnoreCase(dbProduct);
+        
+        String lastSigSql = "SELECT CURR_HASH, GRAND_TOTAL_TTC FROM FISCAL_SIGNATURES ORDER BY ID DESC LIMIT 1 " + (isSQLite ? "" : " FOR UPDATE");
         try (PreparedStatement ps = conn.prepareStatement(lastSigSql);
                 ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {
@@ -156,8 +159,11 @@ public class FiscalSigner {
     public String signAndInsertTicket(Connection conn, String docType, String receiptId) throws Exception {
         String prevHash = GENESIS_HASH;
         BigDecimal prevGrandTotal = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
-
-        String lastSigSql = "SELECT CURR_HASH, GRAND_TOTAL_TTC FROM FISCAL_SIGNATURES ORDER BY ID DESC LIMIT 1 FOR UPDATE";
+        
+        String dbProduct = conn.getMetaData().getDatabaseProductName();
+        boolean isSQLite = "SQLite".equalsIgnoreCase(dbProduct);
+        
+        String lastSigSql = "SELECT CURR_HASH, GRAND_TOTAL_TTC FROM FISCAL_SIGNATURES ORDER BY ID DESC LIMIT 1 " + (isSQLite ? "" : " FOR UPDATE");
         try (PreparedStatement ps = conn.prepareStatement(lastSigSql);
                 ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {

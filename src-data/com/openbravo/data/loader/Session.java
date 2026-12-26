@@ -22,6 +22,7 @@ package com.openbravo.data.loader;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Properties;
 
 /**
  *
@@ -60,9 +61,17 @@ public class Session {
         close();
         
         // creamos una nueva conexion.
-        m_c = (m_suser == null && m_spassword == null)
-        ? DriverManager.getConnection(m_surl)
-        : DriverManager.getConnection(m_surl, m_suser, m_spassword);         
+        if (m_surl != null && m_surl.startsWith("jdbc:sqlite:")) {
+            Properties props = new Properties();
+            props.setProperty("date_class", "TEXT");
+            props.setProperty("date_string_format", "yyyy-MM-dd HH:mm:ss.SSS");
+            props.setProperty("foreign_keys", "true");
+            m_c = DriverManager.getConnection(m_surl, props);
+        } else {
+            m_c = (m_suser == null && m_spassword == null)
+                ? DriverManager.getConnection(m_surl)
+                : DriverManager.getConnection(m_surl, m_suser, m_spassword);
+        }
         m_c.setAutoCommit(true);
         m_bInTransaction = false;
     }     
@@ -159,6 +168,8 @@ public class Session {
             return new SessionDBOracle();
         } else if ("Apache Derby".equals(sdbmanager)) {
             return new SessionDBDerby();
+        } else if ("SQLite".equals(sdbmanager)) {
+            return new SessionDBSQLite();
         } else {
             return new SessionDBGeneric(sdbmanager);
         }
