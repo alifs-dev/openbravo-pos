@@ -35,6 +35,7 @@ import javax.imageio.ImageIO;
 public class JRootFrame extends javax.swing.JFrame implements AppMessage {
     
     // Gestor de que haya solo una instancia corriendo en cada maquina.
+    @SuppressWarnings("unused")
     private InstanceManager m_instmanager = null;
     
     private JRootApp m_rootapp;

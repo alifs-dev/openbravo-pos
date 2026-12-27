@@ -151,9 +151,10 @@ public class JRootApp extends JPanel implements AppView {
                         bsentence.putParameter("DATABASE_OBPOS_USER", Matcher.quoteReplacement( AppLocal.getEnv("DATABASE_OBPOS_USER", "obpos") ));
                         bsentence.putParameter("DATABASE_OBPOS_PASSWORD", Matcher.quoteReplacement( AppLocal.getEnv("DATABASE_OBPOS_PASSWORD", Hashcypher.hashString("obpos") )));
                         
-                        java.util.List l = bsentence.list();
-                        if (l.size() > 0) {
-                            JMessageDialog.showMessage(this, new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("Database.ScriptWarning"), l.toArray(new Throwable[l.size()])));
+                        @SuppressWarnings("unchecked")
+                        java.util.List<Throwable> l = bsentence.list();
+                        if (!l.isEmpty()) {
+                            JMessageDialog.showMessage(this, new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("Database.ScriptWarning"), l.toArray(new Throwable[0])));
                         }
                    } catch (BasicException e) {
                         JMessageDialog.showMessage(this, new MessageInf(MessageInf.SGN_DANGER, AppLocal.getIntString("Database.ScriptError"), e));
@@ -430,7 +431,7 @@ public class JRootApp extends JPanel implements AppView {
 
             JFlowPanel jPeople = new JFlowPanel();
             jPeople.applyComponentOrientation(getComponentOrientation());
-           
+
             java.util.List people = m_dlSystem.listPeopleVisible();
                      
             for (int i = 0; i < people.size(); i++) {

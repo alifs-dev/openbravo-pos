@@ -34,6 +34,7 @@ import java.awt.BorderLayout;
  */
 public class JRootKiosk extends javax.swing.JFrame implements AppMessage {
     
+    @SuppressWarnings("unused")
     private InstanceManager m_instmanager = null;
     
     private JRootApp m_rootapp;

@@ -76,11 +76,9 @@ public abstract class BatchSentence extends BaseSentence {
             throw new BasicException(LocalRes.getIntString("exception.nodataset"));
         }
 
-    //    public int getColumnCount() throws DataException;
         public DataField[] getDataField() throws BasicException {
             throw new BasicException(LocalRes.getIntString("exception.nodataset"));
         }        
-        
         
         public Object getCurrent() throws BasicException {
             if (m_iIndex < 0 || m_iIndex >= l.size()) {
